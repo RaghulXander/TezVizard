@@ -20,6 +20,9 @@ internal class WallpaperClient(address: String) {
             it.rawUserInfo == null && it.rawQuery == null && it.rawFragment == null) {
             "Enter an HTTPS service address, for example https://photos.example.com."
         }
+        require(!it.host.equals("photos.google.com", ignoreCase = true)) {
+            "Enter your TezVizard wallpaper service address. Google Photos opens on your phone after you scan the QR code."
+        }
     }
 
     data class Session(val id: String, val token: String, val authorizationUrl: String, val expiresInSeconds: Long)
@@ -63,8 +66,12 @@ internal class WallpaperClient(address: String) {
             connection.readTimeout = 20_000
             connection.requestMethod = method
             if (token != null) connection.setRequestProperty("Authorization", "Bearer $token")
-            if (connection.responseCode !in 200..299) {
-                throw IOException("Wallpaper service returned HTTP ${connection.responseCode}.")
+            val status = connection.responseCode
+            if (status !in 200..299) {
+                if (path == "/v1/wallpapers" && (status == 404 || status == 405)) {
+                    throw IOException("This address doesn’t accept TezVizard wallpaper sessions. Check the service address and HTTPS routing.")
+                }
+                throw IOException("Wallpaper service returned HTTP $status.")
             }
             return decode(connection.inputStream.use { stream ->
                 val bytes = ByteArrayOutputStream()

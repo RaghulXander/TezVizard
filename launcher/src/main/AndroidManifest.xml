@@ -10,7 +10,8 @@
         </intent>
     </queries>
 
-    <application android:label="TezVizard TV" android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar">
+    <application android:label="TezVizard TV" android:icon="@drawable/tezvizard_logo"
+        android:allowBackup="false" android:theme="@style/Theme.TezVizard">
         <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

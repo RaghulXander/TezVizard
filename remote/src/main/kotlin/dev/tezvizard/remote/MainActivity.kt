@@ -1,80 +1,140 @@
 package dev.tezvizard.remote
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.net.nsd.NsdManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.runtime.Composable
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.core.net.toUri
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
 import dev.tezvizard.personalization.LocalPersonalizationFont
 import dev.tezvizard.personalization.PersonalizationScreen
 import dev.tezvizard.personalization.PersonalizationStore
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.IOException
+import org.json.JSONArray
+import org.json.JSONException
+
+internal const val MAX_PHOTOS = 8
+internal val phoneBackground = Color(0xFFF6F8FC)
+internal val phoneInk = Color(0xFF172940)
+internal val phonePrimary = Color(0xFF17479F)
 
 class MainActivity : ComponentActivity() {
     private val preferences by lazy { getSharedPreferences("remote", MODE_PRIVATE) }
+    private val remoteController by lazy { RemoteController(preferences, lifecycleScope) }
     private var devices by mutableStateOf(emptySet<String>())
     private var discoveryError by mutableStateOf(false)
-    private var preferredTv by mutableStateOf<String?>(null)
-    private var photo by mutableStateOf<Uri?>(null)
-    private var photoError by mutableStateOf<String?>(null)
+    private var appearance by mutableStateOf("system")
+    private var resolving by mutableStateOf<String?>(null)
+    private var resolutionError by mutableStateOf<String?>(null)
+    private var resolutionId = 0
+    private var connectionSetupOpen = false
+    private val bluetooth by lazy { BluetoothRemote.create(this, preferences) }
+    private var photos by mutableStateOf(emptyList<Uri>())
+    private var photoMessage by mutableStateOf<String?>(null)
     private val discovery by lazy {
         TvDiscovery(getSystemService(NsdManager::class.java)) { names, error ->
             devices = names
             discoveryError = error
         }
     }
-    private val photoPicker = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) savePhoto(uri)
+    private val photoPicker = registerForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(MAX_PHOTOS),
+    ) { selected ->
+        if (selected.isNotEmpty()) addPhotos(selected)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        preferredTv = preferences.getString("preferred_tv", null)
-        photo = preferences.getString("wallpaper_photo", null)?.let(Uri::parse)
+        appearance = preferences.getString("appearance", "system") ?: "system"
+        photos = readPhotos()
         val store = PersonalizationStore(this)
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme()) {
+            val dark = appearance == "dark" || (appearance == "system" && isSystemInDarkTheme())
+            val palette = if (dark) darkColorScheme(
+                primary = Color(0xFFADC8FF),
+                onPrimary = Color(0xFF092854),
+                primaryContainer = Color(0xFF1C3B69),
+                onPrimaryContainer = Color(0xFFDCE8FF),
+                secondaryContainer = Color(0xFF273B54),
+                onSecondaryContainer = Color(0xFFE1ECFF),
+                surface = Color(0xFF172332),
+                onSurface = Color(0xFFE8F0FF),
+                surfaceVariant = Color(0xFF223146),
+                background = Color(0xFF101A28),
+                onBackground = Color(0xFFE8F0FF),
+            ) else lightColorScheme(
+                primary = phonePrimary,
+                onPrimary = Color.White,
+                primaryContainer = Color(0xFFDEEAFF),
+                onPrimaryContainer = phoneInk,
+                secondaryContainer = Color(0xFFDCE9FE),
+                onSecondaryContainer = phoneInk,
+                surface = Color.White,
+                onSurface = phoneInk,
+                surfaceVariant = Color(0xFFE9EFF8),
+                background = phoneBackground,
+                onBackground = phoneInk,
+            )
+            SideEffect {
+                val transparent = android.graphics.Color.TRANSPARENT
+                val style = if (dark) SystemBarStyle.dark(transparent) else SystemBarStyle.light(transparent, transparent)
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+            }
+            MaterialTheme(colorScheme = palette) {
                 PersonalizationScreen(
-                    title = "TezVizard Remote",
+                    title = "TezVizard",
                     store = store,
-                    homeContent = { name, accent, personalize -> PhoneHome(name, accent, personalize) },
+                    showSetupOnLaunch = false,
+                    backgroundColor = palette.background,
+                    textColor = palette.onBackground,
+                    accentTextColor = palette.primary,
+                    homeContent = { _, _, personalize ->
+                        PhoneHome(
+                            personalize = personalize,
+                            appearance = appearance,
+                            setAppearance = ::storeAppearance,
+                            devices = devices,
+                            discoveryError = discoveryError,
+                            resolving = resolving,
+                            resolutionError = resolutionError,
+                            selectTv = ::selectTv,
+                            openConnectionSetup = { connectionSetupOpen = true },
+                            cancelResolution = { connectionSetupOpen = false; cancelResolution() },
+                            remote = remoteController,
+                            bluetooth = bluetooth,
+                            photos = photos,
+                            photoMessage = photoMessage,
+                            addPhotos = ::choosePhotos,
+                            removePhoto = ::removePhoto,
+                            loadPreview = ::loadPreview,
+                            openGuide = ::openWallpaperGuide,
+                        )
+                    },
                 ) { label, onClick ->
                     Button(onClick = onClick) {
                         Text(label, fontFamily = LocalPersonalizationFont.current)
@@ -88,117 +148,128 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         discoveryError = false
         discovery.start()
+        if (connectionSetupOpen) return
+        if (preferences.getString("last_remote_transport", null) == "bluetooth" && bluetooth != null &&
+            (Build.VERSION.SDK_INT < 31 || ContextCompat.checkSelfPermission(
+                this, Manifest.permission.BLUETOOTH_CONNECT,
+            ) == PackageManager.PERMISSION_GRANTED)
+        ) {
+            bluetooth?.reconnectSaved()
+        } else {
+            remoteController.savedAddress?.let { remoteController.connectSaved(it) }
+        }
     }
 
     override fun onStop() {
+        cancelResolution()
+        remoteController.disconnect()
+        bluetooth?.close()
         discovery.stop()
         devices = emptySet()
         super.onStop()
     }
 
-    private fun savePhoto(uri: Uri) {
-        try {
-            contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        } catch (_: SecurityException) {
-            photoError = "This provider couldn’t keep access to the selected photo."
-            return
+    private fun selectTv(name: String) {
+        if (resolving != null) return
+        val request = ++resolutionId
+        resolving = name
+        resolutionError = null
+        discovery.resolve(name) { address ->
+            if (request != resolutionId) return@resolve
+            resolving = null
+            when {
+                address == null -> resolutionError = "Couldn’t find $name. Keep the TV awake and try again."
+                remoteController.savedName == name -> remoteController.connectSaved(address, name)
+                remoteController.savedAddress == address -> remoteController.connectSaved(address, name)
+                else -> remoteController.beginPair(address, name)
+            }
         }
-        val previous = photo
-        preferences.edit().putString("wallpaper_photo", uri.toString()).apply()
-        photo = uri
-        photoError = null
-        if (previous != uri) releasePhoto(previous)
     }
 
-    private fun releasePhoto(uri: Uri?) {
-        if (uri == null) return
+    private fun cancelResolution() {
+        resolutionId++
+        resolving = null
+        resolutionError = null
+    }
+
+    private fun storeAppearance(value: String) {
+        preferences.edit().putString("appearance", value).apply()
+        appearance = value
+    }
+
+    private fun choosePhotos() {
+        photoMessage = null
+        try {
+            photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        } catch (_: ActivityNotFoundException) {
+            photoMessage = "This phone has no compatible photo picker."
+        }
+    }
+
+    private fun readPhotos(): List<Uri> {
+        val saved = preferences.getString("wallpaper_photos", null)
+            ?: return listOfNotNull(preferences.getString("wallpaper_photo", null)?.toUri())
+        return try {
+            val items = JSONArray(saved)
+            (0 until items.length()).mapNotNull { index ->
+                items.optString(index).takeIf(String::isNotBlank)?.toUri()
+            }.distinct().take(MAX_PHOTOS)
+        } catch (_: JSONException) {
+            emptyList()
+        }
+    }
+
+    private fun addPhotos(selected: List<Uri>) {
+        val updated = photos.toMutableList()
+        var limitReached = false
+        var rejected = 0
+        for (uri in selected.distinct()) {
+            if (uri in updated) continue
+            if (updated.size == MAX_PHOTOS) {
+                limitReached = true
+                break
+            }
+            try {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                updated.add(uri)
+            } catch (_: SecurityException) {
+                rejected++
+            }
+        }
+        persistPhotos(updated.toList())
+        photoMessage = when {
+            rejected > 0 -> "Some photos could not be saved. Try choosing them from another provider."
+            limitReached -> "The phone gallery holds up to $MAX_PHOTOS photos."
+            else -> null
+        }
+    }
+
+    private fun removePhoto(uri: Uri) {
+        persistPhotos(photos - uri)
+        photoMessage = null
         try {
             contentResolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         } catch (_: SecurityException) {
-            // The provider may already have revoked or removed the photo.
+            // The provider can revoke access independently.
         }
     }
 
-    @Composable
-    private fun PhoneHome(name: String, accent: Color, personalize: () -> Unit) {
-        val font = LocalPersonalizationFont.current
-        val selected = photo
-        val preview by produceState<ImageBitmap?>(null, selected) {
-            value = null
-            if (selected != null) {
-                value = withContext(Dispatchers.IO) { loadPreview(selected) }
-            }
-        }
+    private fun persistPhotos(items: List<Uri>) {
+        preferences.edit()
+            .putString("wallpaper_photos", JSONArray(items.map(Uri::toString)).toString())
+            .remove("wallpaper_photo")
+            .apply()
+        photos = items
+    }
 
-        Column(
-            modifier = Modifier.fillMaxSize()
-                .background(Color(0xFF101820))
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .verticalScroll(rememberScrollState())
-                .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(if (name.isBlank()) "TezVizard Remote" else "Welcome, $name", color = accent, fontSize = 28.sp, fontFamily = font)
-            OutlinedButton(onClick = personalize) { Text("Personalization", fontFamily = font) }
-
-            Text("Nearby TVs", fontSize = 22.sp, fontFamily = font)
-            if (discoveryError) {
-                Text("TV discovery is unavailable.", fontFamily = font)
-            } else if (devices.isEmpty()) {
-                Text("Looking for Android TVs on this Wi-Fi…", fontFamily = font)
-            }
-            preferredTv?.let { tv ->
-                Text(
-                    if (tv in devices) "Saved TV: $tv · detected" else "Saved TV: $tv · not detected",
-                    fontFamily = font,
-                )
-            }
-            devices.sorted().filterNot { it == preferredTv }.forEach { tv ->
-                OutlinedButton(onClick = {
-                    preferences.edit().putString("preferred_tv", tv).apply()
-                    preferredTv = tv
-                }) {
-                    Text("Remember $tv", fontFamily = font)
-                }
-            }
-            if (preferredTv != null) {
-                OutlinedButton(onClick = {
-                    preferences.edit().remove("preferred_tv").apply()
-                    preferredTv = null
-                }) { Text("Forget saved TV", fontFamily = font) }
-            }
-
-            Text("Wallpaper preview", fontSize = 22.sp, fontFamily = font)
-            preview?.let { bitmap ->
-                Image(
-                    bitmap = bitmap,
-                    contentDescription = "Selected wallpaper",
-                    modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
-                    contentScale = ContentScale.Crop,
-                )
-            }
-            if (selected != null && preview == null) {
-                Text("Photo selected. If it’s unavailable, choose another photo.", fontFamily = font)
-            }
-            Button(onClick = {
-                try {
-                    photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                } catch (_: ActivityNotFoundException) {
-                    photoError = "This phone doesn’t have a photo picker."
-                }
-            }) {
-                Text(if (selected == null) "Choose photo" else "Replace photo", fontFamily = font)
-            }
-            if (selected != null) {
-                OutlinedButton(onClick = {
-                    preferences.edit().remove("wallpaper_photo").apply()
-                    photo = null
-                    photoError = null
-                    releasePhoto(selected)
-                }) { Text("Remove photo", fontFamily = font) }
-            }
-            photoError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontFamily = font) }
-            Text("For TV wallpaper, open Wallpaper on TezVizard Home.", fontFamily = font)
+    private fun openWallpaperGuide() {
+        try {
+            startActivity(Intent(
+                Intent.ACTION_VIEW,
+                "https://github.com/RaghulXander/TezVizard/blob/main/docs/wallpaper.md".toUri(),
+            ))
+        } catch (_: ActivityNotFoundException) {
+            photoMessage = "Open the wallpaper setup guide from the TezVizard README."
         }
     }
 
@@ -208,7 +279,7 @@ class MainActivity : ComponentActivity() {
             contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
             var sampleSize = 1
-            while (maxOf(bounds.outWidth, bounds.outHeight) / sampleSize > 1280) sampleSize *= 2
+            while (maxOf(bounds.outWidth, bounds.outHeight) / sampleSize > 640) sampleSize *= 2
             val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
             contentResolver.openInputStream(uri)?.use {
                 BitmapFactory.decodeStream(it, null, options)?.asImageBitmap()

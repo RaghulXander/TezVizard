@@ -18,12 +18,13 @@ after the maintainer publishes it. Download the APK under **Assets**.
 | APK | Install on | Features |
 | --- | --- | --- |
 | `tezvizard-launcher.apk` | Android TV or Google TV, Android 8.0+ | D-pad app grid with installed logos, favorites, app hiding, six recent app shortcuts, name, accent, fonts, and tile size |
-| `tezvizard-remote.apk` | Android phone, Android 8.0+ | Local TV discovery, saved TV selection, and a wallpaper photo preview |
+| `tezvizard-remote.apk` | Android phone, Android 8.0+ | Full-screen remote, nearby Wi-Fi TV selection, Bluetooth HID on compatible devices, and light and dark themes |
 
 The launcher uses the network only when you start Google Photos setup.
 **Continue** reopens apps and lets each service restore its own playback.
-The phone app currently discovers TVs on the same network. Remote pairing,
-key commands, and wake from standby are planned. Optional Google Photos
+The phone app discovers TVs on the same network and can control one TV
+after PIN pairing. See [phone remote setup](docs/remote.md). Wake from
+deep standby is still planned. Optional Google Photos
 wallpaper delivery uses the [self-hosted service](wallpaper-service/README.md).
 
 On a computer with Android Platform-Tools, install the launcher as a

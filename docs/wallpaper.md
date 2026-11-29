@@ -9,7 +9,9 @@ photo from the service and stores it as its Home background.
 TezVizard keeps one wallpaper on the TV. Selecting another photo replaces
 it. **Remove wallpaper** deletes the saved copy. The wallpaper stays
 visible offline, independently of Xiaomi's wallpaper app. The phone app
-also has a separate local photo preview.
+also has a separate preview gallery for up to eight photos. **Set up
+wallpaper on TV** in that gallery opens the TV setup steps. Choose the
+TV's photo through the QR flow after setting up the service.
 
 Google's limited-input TV authorization flow does not allow the Photos
 Picker scope. This implementation uses web authorization on the phone,

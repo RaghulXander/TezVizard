@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -90,6 +91,10 @@ class PersonalizationStore(context: Context) {
 fun PersonalizationScreen(
     title: String,
     store: PersonalizationStore,
+    showSetupOnLaunch: Boolean = true,
+    backgroundColor: Color = Color(0xFF101820),
+    textColor: Color = Color.White,
+    accentTextColor: Color? = null,
     homeContent: (@Composable (String, Color, () -> Unit) -> Unit)? = null,
     action: @Composable (String, () -> Unit) -> Unit,
 ) {
@@ -103,7 +108,7 @@ fun PersonalizationScreen(
     }
     var font by rememberSaveable { mutableStateOf(savedFont) }
     var setupComplete by rememberSaveable { mutableStateOf(store.setupComplete) }
-    var editing by rememberSaveable { mutableStateOf(!setupComplete) }
+    var editing by rememberSaveable { mutableStateOf(showSetupOnLaunch && !setupComplete) }
     var name by rememberSaveable { mutableStateOf(savedName) }
     var accent by rememberSaveable { mutableStateOf(savedAccent) }
     var nameFocused by remember { mutableStateOf(false) }
@@ -124,7 +129,7 @@ fun PersonalizationScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xFF101820))
+                .background(backgroundColor)
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .imePadding()
                 .padding(horizontal = 28.dp),
@@ -135,20 +140,21 @@ fun PersonalizationScreen(
                     .verticalScroll(rememberScrollState()).padding(vertical = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                BasicText(title, style = TextStyle(fontFamily = family, color = displayedAccent.color, fontSize = 18.sp))
+                TezVizardMark(Modifier.size(48.dp))
+                BasicText(title, style = TextStyle(fontFamily = family, color = accentTextColor ?: displayedAccent.color, fontSize = 18.sp))
                 BasicText(
                     if (editing) "Personalize your setup"
                     else if (savedName.isBlank()) "Welcome" else "Welcome, $savedName",
-                    style = TextStyle(fontFamily = family, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold),
+                    style = TextStyle(fontFamily = family, color = textColor, fontSize = 30.sp, fontWeight = FontWeight.Bold),
                 )
                 if (editing) {
-                    BasicText("Display name (optional)", style = TextStyle(fontFamily = family, color = Color.White))
+                    BasicText("Display name (optional)", style = TextStyle(fontFamily = family, color = textColor))
                     BasicTextField(
                         value = name,
                         onValueChange = { if (it.codePointCount(0, it.length) <= 32) name = it },
                         singleLine = true,
-                        textStyle = TextStyle(fontFamily = family, color = Color.White, fontSize = 18.sp),
-                        cursorBrush = SolidColor(accent.color),
+                        textStyle = TextStyle(fontFamily = family, color = textColor, fontSize = 18.sp),
+                        cursorBrush = SolidColor(accentTextColor ?: accent.color),
                         keyboardOptions = KeyboardOptions(
                             capitalization = KeyboardCapitalization.Words,
                             imeAction = ImeAction.Done,
@@ -157,7 +163,7 @@ fun PersonalizationScreen(
                             .fillMaxWidth()
                             .semantics { contentDescription = "Display name (optional)" }
                             .onFocusChanged { nameFocused = it.isFocused }
-                            .border(2.dp, if (nameFocused) accent.color else Color.Gray, RoundedCornerShape(10.dp))
+                            .border(2.dp, if (nameFocused) accentTextColor ?: accent.color else Color.Gray, RoundedCornerShape(10.dp))
                             .padding(12.dp),
                     )
                     action("Accent color: ${accent.label}") {
@@ -166,7 +172,7 @@ fun PersonalizationScreen(
                     action("Font: ${font.label}") {
                         font = PersonalizationFont.entries[(font.ordinal + 1) % PersonalizationFont.entries.size]
                     }
-                    action(if (setupComplete) "Save changes" else "Continue") {
+                    action(if (setupComplete || !showSetupOnLaunch) "Save changes" else "Continue") {
                         store.save(name, accent, font.name)
                         savedName = store.name
                         savedAccent = accent
@@ -174,7 +180,7 @@ fun PersonalizationScreen(
                         setupComplete = true
                         editing = false
                     }
-                    if (setupComplete) {
+                    if (setupComplete || !showSetupOnLaunch) {
                         action("Cancel") { editing = false }
                     }
                 } else {

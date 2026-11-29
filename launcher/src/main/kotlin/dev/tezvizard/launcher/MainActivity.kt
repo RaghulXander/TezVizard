@@ -73,6 +73,10 @@ class MainActivity : ComponentActivity() {
                 value = withContext(Dispatchers.IO) { wallpaperStore.read() }
             }
             MaterialTheme {
+                if (!appsLoaded) {
+                    LauncherLoading()
+                    return@MaterialTheme
+                }
                 if (wallpaperOpen) {
                     WallpaperScreen(
                         initialAddress = wallpaperAddress,
@@ -105,7 +109,6 @@ class MainActivity : ComponentActivity() {
                             wallpaper = wallpaper,
                             openWallpaper = { wallpaperOpen = true },
                             apps = apps,
-                            appsLoaded = appsLoaded,
                             favorites = favorites,
                             hiddenApps = hiddenApps,
                             recentApps = recentAppIds.mapNotNull(apps.associateBy(TvApp::id)::get),
@@ -120,6 +123,7 @@ class MainActivity : ComponentActivity() {
                                 preferences.edit().putBoolean("large_tiles", largeTiles).apply()
                             },
                             launch = ::launch,
+                            resumeApp = ::resumeApp,
                             toggleFavorite = ::toggleFavorite,
                             toggleHidden = ::toggleHidden,
                             personalize = personalize,
@@ -133,15 +137,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-    }
-
-    override fun onResume() {
-        super.onResume()
+        registerAppChanges()
         refreshApps()
     }
 
-    override fun onStart() {
-        super.onStart()
+    private fun registerAppChanges() {
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED)
             addAction(Intent.ACTION_PACKAGE_REMOVED)
@@ -151,9 +151,9 @@ class MainActivity : ComponentActivity() {
         ContextCompat.registerReceiver(this, appChanges, filter, ContextCompat.RECEIVER_EXPORTED)
     }
 
-    override fun onStop() {
+    override fun onDestroy() {
         unregisterReceiver(appChanges)
-        super.onStop()
+        super.onDestroy()
     }
 
     private fun refreshApps() {
@@ -179,9 +179,18 @@ class MainActivity : ComponentActivity() {
             .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER, TvApp::label))
     }
 
-    private fun launch(app: TvApp) {
+    private fun launch(app: TvApp) = openApp(app, Intent.makeMainActivity(app.component))
+
+    private fun resumeApp(app: TvApp) = openApp(
+        app,
+        Intent.makeMainActivity(app.component).apply {
+            removeFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        },
+    )
+
+    private fun openApp(app: TvApp, intent: Intent) {
         try {
-            startActivity(Intent.makeMainActivity(app.component))
+            startActivity(intent)
             recentAppIds = (listOf(app.id) + recentAppIds.filterNot { it == app.id }).take(6)
             preferences.edit()
                 .putString("recent_apps", JSONArray(recentAppIds).toString())

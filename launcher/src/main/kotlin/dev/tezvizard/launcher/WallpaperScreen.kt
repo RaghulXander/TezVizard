@@ -85,7 +85,8 @@ internal fun WallpaperScreen(
                 Image(it, "QR code to authorize Google Photos", modifier = Modifier.size(200.dp))
             }
         } else {
-            Text("Google Photos service address", color = Color.White)
+            Text("TezVizard wallpaper service address", color = Color.White)
+            Text("Enter the HTTPS address of your deployed service.", color = Color.LightGray)
             BasicTextField(
                 value = address,
                 onValueChange = { if (it.length <= 200) address = it },
@@ -93,7 +94,7 @@ internal fun WallpaperScreen(
                 singleLine = true,
                 textStyle = TextStyle(color = Color.White, fontSize = 18.sp),
                 modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth()
-                    .semantics { contentDescription = "Google Photos service address" }
+                    .semantics { contentDescription = "TezVizard wallpaper service address" }
                     .onFocusChanged { addressFocused = it.isFocused }
                     .border(if (addressFocused) 2.dp else 1.dp, Color.LightGray)
                     .padding(12.dp),

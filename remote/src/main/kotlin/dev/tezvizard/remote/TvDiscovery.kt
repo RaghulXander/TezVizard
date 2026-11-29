@@ -4,6 +4,8 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Handler
 import android.os.Looper
+import android.os.Build
+import java.net.Inet4Address
 
 internal class TvDiscovery(
     private val manager: NsdManager,
@@ -11,10 +13,35 @@ internal class TvDiscovery(
 ) {
     private val main = Handler(Looper.getMainLooper())
     private var listener: NsdManager.DiscoveryListener? = null
+    private val services = mutableMapOf<String, NsdServiceInfo>()
+
+    @Suppress("DEPRECATION")
+    fun resolve(name: String, complete: (String?) -> Unit) {
+        val service = services[name] ?: return complete(null)
+        val scan = listener
+        val callback = object : NsdManager.ResolveListener {
+            override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) {
+                main.post { if (listener === scan) complete(null) }
+            }
+
+            override fun onServiceResolved(info: NsdServiceInfo) {
+                val hosts = if (Build.VERSION.SDK_INT >= 34) info.hostAddresses else listOfNotNull(info.host)
+                val address = hosts.filterIsInstance<Inet4Address>().mapNotNull { it.hostAddress }
+                    .firstOrNull { localTvAddress(it) != null }
+                main.post { if (listener === scan) complete(address) }
+            }
+        }
+        try {
+            manager.resolveService(service, callback)
+        } catch (_: IllegalArgumentException) {
+            complete(null)
+        } catch (_: SecurityException) {
+            complete(null)
+        }
+    }
 
     fun start() {
         if (listener != null) return
-        val names = mutableSetOf<String>()
         val scan = object : NsdManager.DiscoveryListener {
             private fun update(change: () -> Unit) {
                 main.post {
@@ -25,13 +52,13 @@ internal class TvDiscovery(
             override fun onDiscoveryStarted(serviceType: String) = Unit
 
             override fun onServiceFound(serviceInfo: NsdServiceInfo) = update {
-                names.add(serviceInfo.serviceName)
-                onChange(names.toSet(), false)
+                services[serviceInfo.serviceName] = serviceInfo
+                onChange(services.keys.toSet(), false)
             }
 
             override fun onServiceLost(serviceInfo: NsdServiceInfo) = update {
-                names.remove(serviceInfo.serviceName)
-                onChange(names.toSet(), false)
+                services.remove(serviceInfo.serviceName)
+                onChange(services.keys.toSet(), false)
             }
 
             override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) = update {
@@ -57,6 +84,7 @@ internal class TvDiscovery(
     fun stop() {
         val scan = listener ?: return
         listener = null
+        services.clear()
         try {
             manager.stopServiceDiscovery(scan)
         } catch (_: IllegalArgumentException) {

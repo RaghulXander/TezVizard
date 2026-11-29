@@ -31,17 +31,23 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -50,8 +56,11 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.IconButton
+import androidx.tv.material3.IconButtonDefaults
 import androidx.tv.material3.Text
 import dev.tezvizard.personalization.LocalPersonalizationFont
+import dev.tezvizard.personalization.TezVizardMark
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -63,7 +72,6 @@ internal fun TvHome(
     wallpaper: ImageBitmap?,
     openWallpaper: () -> Unit,
     apps: List<TvApp>,
-    appsLoaded: Boolean,
     favorites: Set<String>,
     hiddenApps: Set<String>,
     recentApps: List<TvApp>,
@@ -72,6 +80,7 @@ internal fun TvHome(
     toggleContinue: () -> Unit,
     toggleTileSize: () -> Unit,
     launch: (TvApp) -> Unit,
+    resumeApp: (TvApp) -> Unit,
     toggleFavorite: (TvApp) -> Unit,
     toggleHidden: (TvApp) -> Unit,
     personalize: () -> Unit,
@@ -81,6 +90,7 @@ internal fun TvHome(
     var editing by rememberSaveable { mutableStateOf(false) }
     var layoutOpen by rememberSaveable { mutableStateOf(false) }
     var managingVisibility by rememberSaveable { mutableStateOf(false) }
+    var focusedTool by remember { mutableStateOf<String?>(null) }
     val availableApps = apps.filterNot { it.id in hiddenApps }
     val dock = availableApps.filter { it.id in favorites }
     val visibleApps = when {
@@ -120,6 +130,7 @@ internal fun TvHome(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    TezVizardMark(Modifier.size(42.dp))
                     Text(
                         "TezVizard",
                         modifier = Modifier.weight(1f),
@@ -130,10 +141,25 @@ internal fun TvHome(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    HomeAction("Home layout", accent) { layoutOpen = !layoutOpen }
-                    HomeAction("Wallpaper", accent, openWallpaper)
-                    HomeAction("Personalization", accent, personalize)
-                    HomeAction("TV settings", accent, openSettings)
+                    Column(horizontalAlignment = Alignment.End) {
+                        val updateFocus: (String, Boolean) -> Unit = { label, hasFocus ->
+                            if (hasFocus) focusedTool = label
+                            else if (focusedTool == label) focusedTool = null
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ToolbarAction("Home layout", R.drawable.ic_home_layout, accent, updateFocus) {
+                                layoutOpen = !layoutOpen
+                            }
+                            ToolbarAction("Wallpaper", R.drawable.ic_wallpaper, accent, updateFocus, openWallpaper)
+                            ToolbarAction("Personalization", R.drawable.ic_personalization, accent, updateFocus, personalize)
+                            ToolbarAction("TV settings", R.drawable.ic_tv_settings, accent, updateFocus, openSettings)
+                        }
+                        Box(Modifier.height(20.dp).padding(top = 3.dp)) {
+                            focusedTool?.let {
+                                Text(it, color = accent, fontFamily = font, fontSize = 13.sp)
+                            }
+                        }
+                    }
                 }
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
@@ -189,7 +215,7 @@ internal fun TvHome(
                         ) {
                             items(visibleRecentApps, key = TvApp::id) { app ->
                                 Box(Modifier.width(if (largeTiles) 164.dp else 124.dp)) {
-                                    AppTile(app, app.label, accent) { launch(app) }
+                                    AppTile(app, app.label, accent) { resumeApp(app) }
                                 }
                             }
                         }
@@ -232,7 +258,7 @@ internal fun TvHome(
             if (visibleApps.isEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Text(
-                        if (appsLoaded) "No TV apps available" else "Loading apps…",
+                        "No TV apps available",
                         color = Color.White,
                         fontFamily = font,
                     )
@@ -255,6 +281,38 @@ internal fun TvHome(
                 }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun ToolbarAction(
+    label: String,
+    icon: Int,
+    accent: Color,
+    updateFocus: (String, Boolean) -> Unit,
+    onClick: () -> Unit,
+) {
+    var focused by remember { mutableStateOf(false) }
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.size(44.dp)
+            .onFocusChanged {
+                focused = it.isFocused
+                updateFocus(label, focused)
+            }
+            .semantics { contentDescription = label },
+        colors = IconButtonDefaults.colors(
+            containerColor = Color(0xFF27343D),
+            focusedContainerColor = accent,
+        ),
+    ) {
+        Image(
+            painterResource(icon),
+            contentDescription = null,
+            modifier = Modifier.size(23.dp),
+            colorFilter = ColorFilter.tint(if (focused) Color(0xFF0B141B) else Color.White),
+        )
     }
 }
 

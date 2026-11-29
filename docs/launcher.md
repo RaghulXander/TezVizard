@@ -50,8 +50,26 @@ adb -s TV_SERIAL shell cmd package set-home-activity --user 0 STOCK_HOME
 Check that Home opens the stock launcher. If firmware rejects the switch,
 use the TV's Home app selector if available.
 
-On the captured MiTV-AXSO2 build, `set-home-activity` reports success but
-Android still resolves Home to Google's priority-2 activity. TezVizard
-remains available as an app on that firmware. A further Home trial would
-require temporarily disabling Google Home and verifying the physical Home
-button, inputs, and Settings with a recovery command ready.
+## Mi TV 4X (MiTV-AXSO2)
+
+On the captured build, `set-home-activity` reports success while the Home
+resolver continues to select Google's priority-2 activity. For this model,
+keep an ADB session connected and prepare the following recovery commands.
+They restore the stock package's captured default state and select its Home activity.
+
+```bash
+adb -s TV_SERIAL shell pm default-state --user 0 com.google.android.tvlauncher
+adb -s TV_SERIAL shell cmd package set-home-activity --user 0 com.google.android.tvlauncher/.MainActivity
+```
+
+After confirming TezVizard works when opened directly, try disabling Google
+Home for user 0 and selecting TezVizard again.
+
+```bash
+adb -s TV_SERIAL shell pm disable-user --user 0 com.google.android.tvlauncher
+adb -s TV_SERIAL shell cmd package set-home-activity --user 0 dev.tezvizard.launcher/.Home
+adb -s TV_SERIAL shell cmd package resolve-activity --brief --user 0 -a android.intent.action.MAIN -c android.intent.category.HOME
+```
+
+Press the physical Home button and verify Settings, inputs, and Wi-Fi before
+rebooting. If any of these checks fail, run the recovery commands.
