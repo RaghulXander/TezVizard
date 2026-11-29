@@ -20,24 +20,37 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -60,7 +73,6 @@ import androidx.tv.material3.IconButton
 import androidx.tv.material3.IconButtonDefaults
 import androidx.tv.material3.Text
 import dev.tezvizard.personalization.LocalPersonalizationFont
-import dev.tezvizard.personalization.TezVizardMark
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -72,7 +84,7 @@ internal fun TvHome(
     wallpaper: ImageBitmap?,
     openWallpaper: () -> Unit,
     apps: List<TvApp>,
-    favorites: Set<String>,
+    favorites: List<String>,
     hiddenApps: Set<String>,
     recentApps: List<TvApp>,
     showContinue: Boolean,
@@ -82,203 +94,334 @@ internal fun TvHome(
     launch: (TvApp) -> Unit,
     resumeApp: (TvApp) -> Unit,
     toggleFavorite: (TvApp) -> Unit,
+    moveFavorite: (String, Int) -> Unit,
+    pinAll: (Boolean) -> Unit,
+    lightTheme: Boolean,
+    onlineArt: Boolean,
+    toggleTheme: () -> Unit,
+    toggleOnlineArt: () -> Unit,
+    watchVideos: List<WatchNextVideo>,
+    clearContinue: (String) -> Unit,
+    showWatchVideos: Boolean,
+    toggleWatchVideos: () -> Unit,
+    resumeVideo: (WatchNextVideo) -> Unit,
+    weatherCity: String,
+    setWeatherCity: (String) -> Unit,
+    weather: String?,
     toggleHidden: (TvApp) -> Unit,
     personalize: () -> Unit,
     openSettings: () -> Unit,
+    openWifi: () -> Unit,
+    openHomeSetup: () -> Unit,
+    openStockHome: () -> Unit,
 ) {
-    var showAll by rememberSaveable { mutableStateOf(false) }
-    var editing by rememberSaveable { mutableStateOf(false) }
+    var weatherOpen by rememberSaveable { mutableStateOf(false) }
+    var continueOpen by rememberSaveable { mutableStateOf(false) }
+    var memoryOpen by rememberSaveable { mutableStateOf(false) }
+    var showAll by rememberSaveable { mutableStateOf(favorites.isEmpty()) }
+    var manageOpen by rememberSaveable { mutableStateOf(false) }
     var layoutOpen by rememberSaveable { mutableStateOf(false) }
-    var managingVisibility by rememberSaveable { mutableStateOf(false) }
-    var focusedTool by remember { mutableStateOf<String?>(null) }
+    val appControls = remember { FocusRequester() }
+    val gridState = rememberLazyGridState()
     val availableApps = apps.filterNot { it.id in hiddenApps }
-    val dock = availableApps.filter { it.id in favorites }
-    val visibleApps = when {
-        managingVisibility -> apps
-        showAll || editing || dock.isEmpty() -> availableApps
-        else -> dock
-    }
+    val dock = favorites.mapNotNull(availableApps.associateBy(TvApp::id)::get)
+    val showingLibrary = showAll
+    val visibleApps = if (showingLibrary) availableApps else dock
     val visibleRecentApps = recentApps.filterNot { it.id in hiddenApps }
     val font = LocalPersonalizationFont.current
+    val palette = LocalTvPalette.current
+    val videosByApp = watchVideos.filterNot { it.packageName in hiddenApps }.groupBy(WatchNextVideo::packageName)
+    if (weatherOpen) {
+        WeatherDialog(weatherCity, accent, save = { setWeatherCity(it); weatherOpen = false }) {
+            weatherOpen = false
+        }
+    }
 
-    BackHandler(enabled = layoutOpen || editing || showAll || managingVisibility) {
+    if (memoryOpen) TvMemoryDialog(accent) { memoryOpen = false }
+
+    if (manageOpen) {
+        ManageTvApps(apps, favorites, hiddenApps, accent, toggleFavorite, toggleHidden, moveFavorite, pinAll) {
+            manageOpen = false
+        }
+    }
+    LaunchedEffect(manageOpen) {
+        if (!manageOpen) appControls.requestFocus()
+    }
+    LaunchedEffect(showAll, continueOpen) { gridState.scrollToItem(0) }
+    BackHandler(enabled = layoutOpen || continueOpen || showAll) {
         when {
             layoutOpen -> layoutOpen = false
-            managingVisibility -> managingVisibility = false
-            editing -> editing = false
+            continueOpen -> continueOpen = false
             else -> showAll = false
         }
     }
 
-    Box(Modifier.fillMaxSize().background(Color(0xFF0B141B))) {
+    Box(Modifier.fillMaxSize().background(palette.background)) {
         wallpaper?.let {
             Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            Box(Modifier.fillMaxSize().background(Color(0xCC0B141B)))
+            Box(Modifier.fillMaxSize().background(palette.wallpaperTint))
         }
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = if (largeTiles) 164.dp else 124.dp),
-            modifier = Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing),
-            contentPadding = PaddingValues(horizontal = 42.dp, vertical = 26.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    TezVizardMark(Modifier.size(42.dp))
-                    Text(
-                        "TezVizard",
-                        modifier = Modifier.weight(1f),
-                        color = accent,
-                        fontFamily = font,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 21.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Column(horizontalAlignment = Alignment.End) {
-                        val updateFocus: (String, Boolean) -> Unit = { label, hasFocus ->
-                            if (hasFocus) focusedTool = label
-                            else if (focusedTool == label) focusedTool = null
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ToolbarAction("Home layout", R.drawable.ic_home_layout, accent, updateFocus) {
-                                layoutOpen = !layoutOpen
-                            }
-                            ToolbarAction("Wallpaper", R.drawable.ic_wallpaper, accent, updateFocus, openWallpaper)
-                            ToolbarAction("Personalization", R.drawable.ic_personalization, accent, updateFocus, personalize)
-                            ToolbarAction("TV settings", R.drawable.ic_tv_settings, accent, updateFocus, openSettings)
-                        }
-                        Box(Modifier.height(20.dp).padding(top = 3.dp)) {
-                            focusedTool?.let {
-                                Text(it, color = accent, fontFamily = font, fontSize = 13.sp)
-                            }
-                        }
-                    }
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 42.dp, end = 42.dp, top = 12.dp, bottom = 4.dp).focusGroup(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                HomeAction("Apps", accent, modifier = Modifier.focusRequester(appControls),
+                    selected = !continueOpen && showingLibrary) { continueOpen = false; showAll = true }
+                HomeAction("Favorites", accent, selected = !continueOpen && !showingLibrary) {
+                    continueOpen = false
+                    showAll = false
                 }
+                HomeAction("Continue", accent, selected = continueOpen) { continueOpen = true }
+                HomeAction("Manage apps", accent) { manageOpen = true }
+                Box(Modifier.weight(1f))
+                HomeAction("Settings", accent, openSettings)
+                HomeAction("Wi-Fi", accent, openWifi)
+                HomeAction("Memory", accent) { memoryOpen = true }
             }
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(Color(0xFF192B34), Color(0xFF111B25)),
-                            ),
-                        )
-                        .padding(horizontal = 24.dp, vertical = 20.dp),
-                ) {
-                    Text(
-                        if (name.isBlank()) "Welcome home" else "Welcome, $name",
-                        color = Color.White,
-                        fontFamily = font,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 34.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            if (layoutOpen) {
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(minSize = if (largeTiles) 164.dp else 124.dp),
+                state = gridState,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 42.dp, vertical = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(28.dp),
+            ) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        HomeAction(if (largeTiles) "Tile size: Large" else "Tile size: Compact", accent, toggleTileSize)
-                        HomeAction(if (showContinue) "Continue row: On" else "Continue row: Off", accent, toggleContinue)
-                        HomeAction("App visibility", accent) {
-                            editing = false
-                            layoutOpen = false
-                            managingVisibility = true
-                        }
-                        HomeAction("Done", accent) { layoutOpen = false }
-                    }
-                }
-            }
-            if (showContinue && !managingVisibility && visibleRecentApps.isNotEmpty()) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Image(painterResource(dev.tezvizard.personalization.R.drawable.tezvizard_logo), null, Modifier.size(42.dp))
                         Text(
-                            "Continue",
-                            color = Color.White,
+                            "TezVizard",
+                            modifier = Modifier.weight(1f),
+                            color = palette.ink,
                             fontFamily = font,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 23.sp,
+                            fontSize = 21.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 5.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        ) {
-                            items(visibleRecentApps, key = TvApp::id) { app ->
-                                Box(Modifier.width(if (largeTiles) 164.dp else 124.dp)) {
-                                    AppTile(app, app.label, accent) { resumeApp(app) }
+                        TvHeaderClock(weather, accent) { weatherOpen = true }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ToolbarAction("Home layout", R.drawable.ic_home_layout, accent) {
+                                layoutOpen = !layoutOpen
+                            }
+                            ToolbarAction("Wallpaper", R.drawable.ic_wallpaper, accent, openWallpaper)
+                            ToolbarAction("Personalization", R.drawable.ic_personalization, accent, personalize)
+                            ToolbarAction("Stock Android TV Home", dev.tezvizard.personalization.R.drawable.ic_stock_home,
+                                accent, openStockHome)
+                        }
+                    }
+                }
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(palette.action, palette.panel),
+                                ),
+                            )
+                            .padding(horizontal = 24.dp, vertical = 20.dp),
+                    ) {
+                        Text(
+                            if (name.isBlank()) "Welcome home" else "Welcome, $name",
+                            color = palette.ink,
+                            fontFamily = font,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 34.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                if (layoutOpen) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            HomeAction(if (largeTiles) "Tile size: Large" else "Tile size: Compact", accent, toggleTileSize)
+                            HomeAction(if (showContinue) "Continue row: On" else "Continue row: Off", accent, toggleContinue)
+                            HomeAction(if (lightTheme) "Theme: Light" else "Theme: Dark", accent, toggleTheme)
+                            HomeAction("Default Home", accent, openHomeSetup)
+                            HomeAction("Done", accent) { layoutOpen = false }
+                        }
+                    }
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            HomeAction(if (showWatchVideos) "Continue videos: On" else "Continue videos: Off", accent, toggleWatchVideos)
+                            if (showWatchVideos) HomeAction(
+                                if (onlineArt) "Online thumbnails: On" else "Online thumbnails: Off", accent, toggleOnlineArt,
+                            )
+                            if (showWatchVideos && videosByApp.isEmpty()) {
+                                Text("No in-progress videos shared by TV apps", color = palette.secondary, fontFamily = font)
+                            }
+                        }
+                    }
+                }
+                if (showContinue && continueOpen && visibleRecentApps.isNotEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                "Recent apps",
+                                color = palette.ink,
+                                fontFamily = font,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 23.sp,
+                            )
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 5.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                items(visibleRecentApps, key = TvApp::id) { app ->
+                                    Box(Modifier.width(if (largeTiles) 164.dp else 124.dp)) {
+                                        AppTile(app, app.label, accent) { resumeApp(app) }
+                                    }
                                 }
                             }
                         }
                     }
                 }
-            }
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text(
-                        when {
-                            managingVisibility -> "App visibility"
-                            editing -> "Choose favorites"
-                            dock.isEmpty() || showAll -> "All apps"
-                            else -> "Favorites"
-                        },
-                        modifier = Modifier.weight(1f),
-                        color = Color.White,
-                        fontFamily = font,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 23.sp,
-                    )
-                    if (!editing && !managingVisibility && dock.isNotEmpty()) {
-                        HomeAction(if (showAll) "Favorites" else "All apps", accent) {
-                            showAll = !showAll
-                        }
-                    }
-                    if (managingVisibility) {
-                        HomeAction("Done", accent) { managingVisibility = false }
-                    } else if (availableApps.isNotEmpty()) {
-                        HomeAction(if (editing) "Done" else "Edit favorites", accent) {
-                            editing = !editing
+                if (showContinue && showWatchVideos && continueOpen) {
+                    for ((packageName, videos) in videosByApp) {
+                        val app = availableApps.firstOrNull { it.id == packageName } ?: continue
+                        item(key = "watch-${app.id}", span = { GridItemSpan(maxLineSpan) }) {
+                            WatchVideoRow(app.label, videos, accent, onlineArt, resumeVideo) { clearContinue(app.id) }
                         }
                     }
                 }
-            }
-            if (visibleApps.isEmpty()) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Text(
-                        "No TV apps available",
-                        color = Color.White,
-                        fontFamily = font,
-                    )
-                }
-            }
-            items(visibleApps, key = TvApp::id) { app ->
-                val label = when {
-                    managingVisibility && app.id in hiddenApps -> "Show ${app.label}"
-                    managingVisibility -> "Hide ${app.label}"
-                    editing && app.id in favorites -> "Unpin ${app.label}"
-                    editing -> "Pin ${app.label}"
-                    else -> app.label
-                }
-                AppTile(app, label, accent) {
-                    when {
-                        managingVisibility -> toggleHidden(app)
-                        editing -> toggleFavorite(app)
-                        else -> launch(app)
+                if (continueOpen) {
+                    if (!showContinue || (visibleRecentApps.isEmpty() && (!showWatchVideos || videosByApp.isEmpty()))) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Text(if (showContinue) "Nothing to continue yet." else "Continue is off in Home layout.",
+                                color = palette.secondary, fontFamily = font)
+                        }
+                    }
+                } else {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Text(if (showingLibrary) "All apps" else "Favorites", color = palette.ink,
+                            fontFamily = font, fontWeight = FontWeight.Bold, fontSize = 23.sp)
+                    }
+                    if (visibleApps.isEmpty()) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Text(
+                                if (showingLibrary) "No visible TV apps. Use Manage apps to show them."
+                                else "No favorites yet. Use Manage apps to pin one.",
+                                color = palette.ink,
+                                fontFamily = font,
+                            )
+                        }
+                    }
+                    items(visibleApps, key = TvApp::id) { app ->
+                        AppTile(app, app.label, accent) { launch(app) }
                     }
                 }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun ManageTvApps(
+    apps: List<TvApp>, favorites: List<String>, hidden: Set<String>, accent: Color,
+    toggleFavorite: (TvApp) -> Unit, toggleHidden: (TvApp) -> Unit,
+    move: (String, Int) -> Unit, pinAll: (Boolean) -> Unit, close: () -> Unit,
+) {
+    val palette = LocalTvPalette.current
+    val done = remember { FocusRequester() }
+    var reorder by rememberSaveable { mutableStateOf(false) }
+    var moving by rememberSaveable { mutableStateOf<String?>(null) }
+    val pinned = favorites.mapNotNull(apps.associateBy(TvApp::id)::get)
+    val movable = pinned.filterNot { it.id in hidden }
+    val movingIndex = movable.indexOfFirst { it.id == moving }
+    val appRows = if (reorder) movable else apps
+    val list = rememberLazyListState()
+    val endReorder = {
+        moving = null
+        reorder = false
+    }
+    Dialog(onDismissRequest = {
+        when {
+            moving != null -> moving = null
+            reorder -> endReorder()
+            else -> close()
+        }
+    }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            Modifier.fillMaxWidth(.88f).background(palette.panel, RoundedCornerShape(22.dp)).padding(20.dp)
+                .onPreviewKeyEvent { event ->
+                    val active = moving ?: return@onPreviewKeyEvent false
+                    when (event.key) {
+                        Key.DirectionUp, Key.DirectionDown -> {
+                            if (event.type == KeyEventType.KeyDown) {
+                                move(active, if (event.key == Key.DirectionUp) -1 else 1)
+                            }
+                            true
+                        }
+                        Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
+                            if (event.type == KeyEventType.KeyUp) moving = null
+                            true
+                        }
+                        else -> false
+                    }
+                },
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(if (reorder) "Reorder favorites" else "Manage apps", Modifier.weight(1f), color = palette.ink,
+                    fontFamily = LocalPersonalizationFont.current, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                if (!reorder) {
+                    HomeAction("Pin all", accent, enabled = apps.any { it.id !in hidden && it.id !in favorites }) { pinAll(true) }
+                    HomeAction("Unpin all", accent, enabled = favorites.isNotEmpty()) { pinAll(false) }
+                    HomeAction("Reorder", accent, enabled = movable.size > 1) {
+                        reorder = true
+                    }
+                }
+                HomeAction("Done", accent, modifier = Modifier.focusRequester(done)) {
+                    if (reorder) endReorder() else close()
+                }
+            }
+            Text(
+                when {
+                    moving != null -> "Press Up or Down to move the app. Press OK to finish."
+                    reorder -> "Select a favorite to move it."
+                    else -> "Pin or hide apps. Pin all adds visible apps."
+                }, color = palette.secondary, fontFamily = LocalPersonalizationFont.current,
+            )
+            LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), state = list,
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(appRows, key = TvApp::id) { app ->
+                    if (reorder) {
+                        val index = movable.indexOf(app)
+                        HomeAction(
+                            "${index + 1}.  ${app.label}", accent,
+                            modifier = Modifier.fillMaxWidth(),
+                            selected = moving == app.id,
+                        ) { moving = if (moving == app.id) null else app.id }
+                    } else {
+                        Row(Modifier.fillMaxWidth().background(palette.card, RoundedCornerShape(12.dp)).padding(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(app.label, Modifier.weight(1f), color = palette.ink, fontFamily = LocalPersonalizationFont.current,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            HomeAction(if (app.id in favorites) "Unpin" else "Pin", accent) { toggleFavorite(app) }
+                            HomeAction(if (app.id in hidden) "Show" else "Hide", accent) { toggleHidden(app) }
+                        }
+                    }
+                }
+            }
+        }
+        LaunchedEffect(reorder) {
+            list.scrollToItem(0)
+            done.requestFocus()
+        }
+        LaunchedEffect(movingIndex) {
+            if (movingIndex >= 0 && list.layoutInfo.visibleItemsInfo.none { it.index == movingIndex }) {
+                list.scrollToItem(movingIndex)
             }
         }
     }
@@ -290,20 +433,17 @@ private fun ToolbarAction(
     label: String,
     icon: Int,
     accent: Color,
-    updateFocus: (String, Boolean) -> Unit,
     onClick: () -> Unit,
 ) {
+    val palette = LocalTvPalette.current
     var focused by remember { mutableStateOf(false) }
     IconButton(
         onClick = onClick,
         modifier = Modifier.size(44.dp)
-            .onFocusChanged {
-                focused = it.isFocused
-                updateFocus(label, focused)
-            }
+            .onFocusChanged { focused = it.isFocused }
             .semantics { contentDescription = label },
         colors = IconButtonDefaults.colors(
-            containerColor = Color(0xFF27343D),
+            containerColor = palette.action,
             focusedContainerColor = accent,
         ),
     ) {
@@ -311,19 +451,31 @@ private fun ToolbarAction(
             painterResource(icon),
             contentDescription = null,
             modifier = Modifier.size(23.dp),
-            colorFilter = ColorFilter.tint(if (focused) Color(0xFF0B141B) else Color.White),
+            colorFilter = ColorFilter.tint(if (focused) Color(0xFF0B141B) else palette.ink),
         )
     }
 }
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun HomeAction(label: String, accent: Color, onClick: () -> Unit) {
+internal fun HomeAction(label: String, accent: Color, onClick: () -> Unit) {
+    HomeAction(label, accent, modifier = Modifier, onClick = onClick)
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+internal fun HomeAction(
+    label: String, accent: Color, modifier: Modifier = Modifier, selected: Boolean = false,
+    enabled: Boolean = true, onClick: () -> Unit,
+) {
+    val palette = LocalTvPalette.current
     Button(
         onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
         colors = ButtonDefaults.colors(
-            containerColor = Color(0xFF27343D),
-            contentColor = Color.White,
+            containerColor = if (selected) palette.selected else palette.action,
+            contentColor = palette.ink,
             focusedContainerColor = accent,
             focusedContentColor = Color(0xFF0B141B),
         ),
@@ -342,9 +494,11 @@ private data class AppArtwork(val bitmap: ImageBitmap, val banner: Boolean)
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun AppTile(app: TvApp, label: String, accent: Color, onClick: () -> Unit) {
+    val palette = LocalTvPalette.current
     val packageManager = LocalContext.current.packageManager
-    val artwork by produceState<AppArtwork?>(null, app.component, packageManager) {
-        value = withContext(Dispatchers.IO) {
+    var artwork by remember(app.component, packageManager) { mutableStateOf<AppArtwork?>(null) }
+    LaunchedEffect(app.component, packageManager) {
+        artwork = withContext(Dispatchers.IO) {
             try {
                 val banner = packageManager.getActivityBanner(app.component)
                 if (banner == null) {
@@ -362,8 +516,8 @@ private fun AppTile(app: TvApp, label: String, accent: Color, onClick: () -> Uni
         modifier = Modifier.fillMaxWidth(),
         shape = ButtonDefaults.shape(shape = RoundedCornerShape(14.dp)),
         colors = ButtonDefaults.colors(
-            containerColor = Color(0xFF1B2932),
-            contentColor = Color.White,
+            containerColor = palette.card,
+            contentColor = palette.ink,
             focusedContainerColor = accent,
             focusedContentColor = Color(0xFF0B141B),
         ),
@@ -404,7 +558,7 @@ private fun AppTile(app: TvApp, label: String, accent: Color, onClick: () -> Uni
     }
 }
 
-private fun Drawable.render(width: Int, height: Int): ImageBitmap {
+internal fun Drawable.render(width: Int, height: Int): ImageBitmap {
     val image = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     setBounds(0, 0, width, height)
     draw(Canvas(image))

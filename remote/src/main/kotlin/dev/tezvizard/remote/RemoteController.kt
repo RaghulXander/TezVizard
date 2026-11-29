@@ -33,6 +33,16 @@ internal class RemoteController(
         private set
     var ready by mutableStateOf(false)
         private set
+    var shortcutsReady by mutableStateOf(false)
+        private set
+    var volume by mutableStateOf<TvVolume?>(null)
+        private set
+    var voiceReady by mutableStateOf(false)
+        private set
+    var voiceActive by mutableStateOf(false)
+        private set
+    var voiceLabel by mutableStateOf("Google Assistant")
+        private set
     var status by mutableStateOf<String?>(null)
         private set
     private var transport: TvRemote? = null
@@ -40,7 +50,9 @@ internal class RemoteController(
     private var pairAddress: InetAddress? = null
     private var pairName: String? = null
     private var task: Job? = null
-    private var commands: Channel<Int>? = null
+    private var commands: Channel<(Controls) -> Unit>? = null
+    private var activeControls: Controls? = null
+    private var voiceJob: Job? = null
 
     fun beginPair(address: String, name: String? = null) {
         val host = checkAddress(address) ?: return
@@ -106,7 +118,7 @@ internal class RemoteController(
     private fun startControls(host: InetAddress, fingerprint: String, name: String?) {
         disconnect()
         val active = TvRemote()
-        val queue = Channel<Int>(16)
+        val queue = Channel<(Controls) -> Unit>(16)
         commands = queue
         transport = active
         busy = true
@@ -116,14 +128,19 @@ internal class RemoteController(
                 val session = withContext(Dispatchers.IO) { active.open(host, fingerprint) }
                 coroutineScope {
                     launch(Dispatchers.IO) {
-                        for (code in queue) session.key(code)
+                        for (command in queue) command(session)
                     }
                     withContext(Dispatchers.IO) {
-                        session.receive {
+                        session.receive(onVolume = { level ->
+                            scope.launch { if (transport === active) volume = level }
+                        }) {
                             scope.launch {
                                 if (transport === active) {
                                     busy = false
                                     ready = true
+                                    shortcutsReady = session.supportsShortcuts
+                                    voiceReady = session.supportsVoice
+                                    activeControls = session
                                     savedAddress = host.hostAddress
                                     savedName = name
                                     preferences.edit().putString("paired_tv_address", savedAddress)
@@ -142,10 +159,44 @@ internal class RemoteController(
     }
 
     fun send(code: Int) {
-        if (ready) commands?.trySend(code)
+        if (ready) commands?.trySend { it.key(code) }
+    }
+
+    fun shortcut(name: String) {
+        if (shortcutsReady) commands?.trySend { it.shortcut(name) }
+    }
+
+    fun toggleVoice() {
+        if (voiceActive) {
+            voiceJob?.cancel()
+            return
+        }
+        val connection = activeControls ?: return
+        if (!voiceReady) return
+        voiceActive = true
+        voiceLabel = "Starting Assistant…"
+        voiceJob = scope.launch {
+            try {
+                val message = withContext(Dispatchers.IO) {
+                    speakToTv(connection) {
+                        withContext(Dispatchers.Main) { voiceLabel = "Listening · tap to stop" }
+                    }
+                }
+                voiceLabel = message ?: "Google Assistant"
+            } catch (error: CancellationException) {
+                voiceLabel = "Google Assistant"
+                throw error
+            } catch (_: Exception) {
+                voiceLabel = "Voice unavailable · retry"
+            } finally {
+                voiceActive = false
+            }
+        }
     }
 
     fun disconnect() {
+        voiceJob?.cancel()
+        activeControls = null
         transport?.close()
         transport = null
         pairing = null
@@ -158,6 +209,9 @@ internal class RemoteController(
         busy = false
         waitingForCode = false
         ready = false
+        shortcutsReady = false
+        volume = null
+        voiceReady = false
         status = null
     }
 

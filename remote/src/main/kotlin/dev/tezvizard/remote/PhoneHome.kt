@@ -1,6 +1,13 @@
 package dev.tezvizard.remote
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.view.KeyEvent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -9,6 +16,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -38,10 +47,12 @@ import kotlinx.coroutines.launch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,13 +61,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.tezvizard.personalization.LocalPersonalizationFont
-import dev.tezvizard.personalization.TezVizardMark
+import androidx.compose.ui.res.painterResource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -88,8 +101,26 @@ internal fun PhoneHome(
     var themes by rememberSaveable { mutableStateOf(false) }
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val microphonePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) remote.toggleVoice() else remote.send(KeyEvent.KEYCODE_VOICE_ASSIST)
+    }
+    val voice = {
+        when {
+            !remote.voiceReady -> remote.send(KeyEvent.KEYCODE_VOICE_ASSIST)
+            remote.voiceActive || ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED -> remote.toggleVoice()
+            else -> microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
     val ready = remote.ready || bluetooth?.ready == true
     val showConnection = { openConnectionSetup(); connection = true }
+    val view = LocalView.current
+    DisposableEffect(view, ready, wallpapers) {
+        val previous = view.keepScreenOn
+        if (ready && !wallpapers) view.keepScreenOn = true
+        onDispose { view.keepScreenOn = previous }
+    }
     BackHandler(enabled = wallpapers && !drawer.isOpen) {
         if (setup) setup = false else wallpapers = false
     }
@@ -101,7 +132,7 @@ internal fun PhoneHome(
             ModalDrawerSheet {
                 Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    TezVizardMark(Modifier.size(40.dp))
+                    Image(painterResource(R.drawable.tezvizard_remote_icon), null, Modifier.size(40.dp))
                     PhoneText("TezVizard", size = 24, bold = true)
                 }
                 NavigationDrawerItem(label = { PhoneText("Remote") }, selected = !wallpapers,
@@ -126,26 +157,49 @@ internal fun PhoneHome(
             ) {
                 IconButton(onClick = { scope.launch { drawer.open() } },
                     modifier = Modifier.semantics { contentDescription = "Open menu" }) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        repeat(3) {
-                            Box(Modifier.size(21.dp, 2.dp).background(MaterialTheme.colorScheme.onBackground))
+                    RemoteIcon(RemoteGlyph.Menu, MaterialTheme.colorScheme.onBackground)
+                }
+                Image(painterResource(R.drawable.tezvizard_remote_icon), null, Modifier.size(32.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        if (wallpapers) "Wallpapers" else if (remote.ready) remote.savedName ?: "TV remote"
+                        else "TV remote",
+                        fontSize = 19.sp, fontFamily = LocalPersonalizationFont.current,
+                        fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    if (!wallpapers && ready) {
+                        Row(verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Box(Modifier.size(6.dp).background(Color(0xFF45AE79), CircleShape))
+                            PhoneText(if (remote.ready) "Wi-Fi connected" else "Bluetooth connected",
+                                size = 12, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
-                TezVizardMark(Modifier.size(32.dp))
-                PhoneText(if (wallpapers) "Wallpapers" else "Remote", Modifier.weight(1f), size = 21, bold = true)
-                TextButton(onClick = showConnection) {
+                TextButton(onClick = showConnection,
+                    modifier = Modifier.semantics { contentDescription = "TV connection" }) {
+                    RemoteIcon(RemoteGlyph.Connect, MaterialTheme.colorScheme.primary, Modifier.size(18.dp))
+                    Spacer(Modifier.size(5.dp))
                     PhoneText(when {
-                        ready -> "Connected"
-                        remote.busy -> "Connecting…"
-                        else -> "Connect TV"
-                    }, color = MaterialTheme.colorScheme.primary, bold = true)
+                        ready -> "TV"
+                        remote.busy -> "Connecting"
+                        else -> "Connect"
+                    }, color = MaterialTheme.colorScheme.primary, size = 14, bold = true)
                 }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             if (!wallpapers) {
-                RemotePanel(ready) { code ->
-                    if (bluetooth?.ready == true) bluetooth.send(code) else remote.send(code)
+                RemotePanel(
+                    ready, wifi = remote.ready, shortcutsReady = remote.shortcutsReady,
+                    voiceLabel = remote.voiceLabel, voice = voice, shortcut = remote::shortcut,
+                    volume = remote.volume,
+                ) { code ->
+                    when {
+                        bluetooth?.ready == true -> bluetooth.send(code)
+                        code == KeyEvent.KEYCODE_HOME && remote.shortcutsReady -> remote.shortcut("home")
+                        else -> remote.send(code)
+                    }
                 }
             } else key(setup) {
                 Column(
@@ -242,8 +296,9 @@ private fun PreviewTile(
     remove: () -> Unit,
     modifier: Modifier,
 ) {
-    val preview by produceState<ImageBitmap?>(null, uri) {
-        value = withContext(Dispatchers.IO) { loadPreview(uri) }
+    var preview by remember(uri) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(uri, loadPreview) {
+        preview = withContext(Dispatchers.IO) { loadPreview(uri) }
     }
     Card(
         modifier = modifier,

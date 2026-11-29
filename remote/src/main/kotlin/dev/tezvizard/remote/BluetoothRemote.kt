@@ -182,12 +182,19 @@ private class HidBluetoothRemote(private val context: Context, private val prefe
             KeyEvent.KEYCODE_DPAD_DOWN -> 0x51
             KeyEvent.KEYCODE_DPAD_UP -> 0x52
             KeyEvent.KEYCODE_DPAD_CENTER -> 0x28
+            KeyEvent.KEYCODE_ESCAPE -> 0x29
             else -> 0
         }
         val consumer = when (code) {
             KeyEvent.KEYCODE_BACK -> 0x224
             KeyEvent.KEYCODE_HOME -> 0x223
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> 0xcd
+            KeyEvent.KEYCODE_MEDIA_NEXT -> 0xb5
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> 0xb6
+            KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD -> 0xb4
+            KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD -> 0xb3
+            KeyEvent.KEYCODE_CHANNEL_UP -> 0x9c
+            KeyEvent.KEYCODE_CHANNEL_DOWN -> 0x9d
             KeyEvent.KEYCODE_VOLUME_MUTE -> 0xe2
             KeyEvent.KEYCODE_VOLUME_UP -> 0xe9
             KeyEvent.KEYCODE_VOLUME_DOWN -> 0xea

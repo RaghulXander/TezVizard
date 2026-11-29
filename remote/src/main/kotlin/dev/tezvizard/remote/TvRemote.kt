@@ -3,6 +3,9 @@ package dev.tezvizard.remote
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import android.view.KeyEvent
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.Closeable
 import java.io.IOException
 import java.math.BigInteger
@@ -18,6 +21,7 @@ import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
 import java.security.interfaces.RSAPublicKey
 import java.util.Date
+import java.util.concurrent.atomic.AtomicReference
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.X509ExtendedKeyManager
@@ -28,7 +32,9 @@ private const val KEY_ALIAS = "tezvizard_remote_client_v2"
 private const val PAIRING_PORT = 6467
 private const val REMOTE_PORT = 6466
 private const val REMOTE_KEYS = 1 shl 1
-private const val REMOTE_FEATURES = 1 or REMOTE_KEYS or (1 shl 5) or (1 shl 6)
+private const val REMOTE_APP_LINK = 1 shl 9
+private const val REMOTE_VOICE = 1 shl 3
+private const val REMOTE_FEATURES = 1 or REMOTE_KEYS or REMOTE_VOICE or (1 shl 5) or (1 shl 6) or REMOTE_APP_LINK
 
 internal fun localTvAddress(value: String): InetAddress? {
     val parts = value.trim().split('.')
@@ -117,6 +123,7 @@ internal class TvRemote : Closeable {
             socket = next
         }
         return try {
+            next.tcpNoDelay = true
             next.enabledProtocols = next.supportedProtocols.filter { it == "TLSv1.2" || it == "TLSv1.3" }.toTypedArray()
             next.connect(InetSocketAddress(host, port), 5000)
             next.soTimeout = 15_000
@@ -189,15 +196,22 @@ private fun tvFingerprint(cert: X509Certificate): String = Base64.encodeToString
     Base64.NO_WRAP,
 )
 
+internal data class TvVolume(val level: Int, val maximum: Int, val muted: Boolean)
+
 internal class Controls(private val wire: RemoteWire, private val startIdleSession: () -> Unit) {
     private var features = 0
+    val supportsShortcuts: Boolean get() = features and REMOTE_APP_LINK != 0
+    val supportsVoice: Boolean get() = features and REMOTE_VOICE != 0
+    private val voiceRequest = AtomicReference<CompletableDeferred<Int>?>(null)
 
-    fun receive(onReady: () -> Unit) {
+    fun receive(onVolume: (TvVolume) -> Unit = {}, onReady: () -> Unit) {
         var ready = false
         while (true) {
             val incoming = wire.read()
             val configure = incoming.message(1)
             val ping = incoming.message(8)
+            val voice = incoming.message(30)
+            val volume = incoming.message(50)
             when {
                 configure != null -> {
                     features = configure.number(1) and REMOTE_FEATURES
@@ -214,6 +228,12 @@ internal class Controls(private val wire: RemoteWire, private val startIdleSessi
                 }
                 incoming.hasMessage(2) -> send(2, encodeRemote { writeInt32(1, features) })
                 ping != null -> send(9, encodeRemote { writeInt32(1, ping.number(1)) })
+                voice != null -> voiceRequest.get()?.complete(voice.number(1))
+                volume != null -> {
+                    val maximum = volume.number(6)
+                    val level = volume.number(7)
+                    if (maximum > 0 && level in 0..maximum) onVolume(TvVolume(level, maximum, volume.number(8) != 0))
+                }
                 incoming.hasMessage(40) && !ready -> {
                     if (features and REMOTE_KEYS == 0) throw ProtocolException("The TV did not enable key controls.")
                     ready = true
@@ -228,6 +248,30 @@ internal class Controls(private val wire: RemoteWire, private val startIdleSessi
         writeInt32(1, code)
         writeInt32(2, 3)
     })
+
+    fun shortcut(name: String) {
+        send(90, encodeRemote { writeString(1, "tezvizard://open/$name") })
+    }
+
+    suspend fun beginVoice(): Int? {
+        val request = CompletableDeferred<Int>()
+        if (!voiceRequest.compareAndSet(null, request)) return null
+        return try {
+            key(KeyEvent.KEYCODE_SEARCH)
+            val id = withTimeoutOrNull(2_500) { request.await() } ?: return null
+            send(30, encodeRemote { writeInt32(1, id) })
+            id
+        } finally {
+            voiceRequest.compareAndSet(request, null)
+        }
+    }
+
+    fun voiceChunk(id: Int, samples: ByteArray) = send(31, encodeRemote {
+        writeInt32(1, id)
+        writeByteArray(2, samples)
+    })
+
+    fun endVoice(id: Int) = send(32, encodeRemote { writeInt32(1, id) })
 
     private fun send(field: Int, payload: ByteArray) = wire.send(encodeRemote { writeByteArray(field, payload) })
 }

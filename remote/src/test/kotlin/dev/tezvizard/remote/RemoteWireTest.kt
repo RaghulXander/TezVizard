@@ -4,6 +4,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -20,20 +21,37 @@ class RemoteWireTest {
         val output = ByteArrayOutputStream()
         val messages = ByteArrayOutputStream()
         val tv = RemoteWire(ByteArrayInputStream(byteArrayOf()), messages)
-        tv.send(encodeRemote { writeByteArray(1, encodeRemote { writeInt32(1, 0x7f) }) })
+        tv.send(encodeRemote { writeByteArray(1, encodeRemote { writeInt32(1, 0x27f) }) })
         tv.send(encodeRemote { writeByteArray(2, byteArrayOf()) })
         tv.send(encodeRemote { writeByteArray(8, encodeRemote { writeInt32(1, 42) }) })
+        tv.send(encodeRemote {
+            writeByteArray(50, encodeRemote {
+                writeInt32(6, 100)
+                writeInt32(7, 27)
+                writeBool(8, true)
+            })
+        })
         tv.send(encodeRemote { writeByteArray(40, byteArrayOf()) })
         val controls = Controls(RemoteWire(ByteArrayInputStream(messages.toByteArray()), output)) {}
-        assertThrows(EOFException::class.java) { controls.receive { controls.key(23) } }
+        val volumes = mutableListOf<TvVolume>()
+        assertThrows(EOFException::class.java) {
+            controls.receive(onVolume = { volumes.add(it) }) {
+                assertTrue(controls.supportsVoice)
+                assertTrue(controls.supportsShortcuts)
+                controls.key(23)
+                controls.shortcut("youtube")
+            }
+        }
+        assertEquals(listOf(TvVolume(27, 100, true)), volumes)
 
         val received = RemoteWire(ByteArrayInputStream(output.toByteArray()), ByteArrayOutputStream())
-        assertEquals(99, received.read().message(1)?.number(1))
-        assertEquals(99, received.read().message(2)?.number(1))
+        assertEquals(0x26b, received.read().message(1)?.number(1))
+        assertEquals(0x26b, received.read().message(2)?.number(1))
         assertEquals(42, received.read().message(9)?.number(1))
         val pressed = received.read().message(10)
         assertEquals(23, pressed?.number(1))
         assertEquals(3, pressed?.number(2))
+        assertTrue(received.read().message(90)?.hasMessage(1) == true)
     }
 
     @Test

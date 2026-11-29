@@ -1,0 +1,4 @@
+<resources>
+    <string name="home_redirect_label">TezVizard Home redirect</string>
+    <string name="home_redirect_description">Opens TezVizard when stock Android TV Home appears. Uses the foreground screen name only. The Stock Home button still opens the original launcher.</string>
+</resources>

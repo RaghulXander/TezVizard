@@ -6,14 +6,19 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
@@ -40,16 +45,26 @@ internal data class TvApp(val component: ComponentName, val label: String) {
 @OptIn(ExperimentalTvMaterial3Api::class)
 class MainActivity : ComponentActivity() {
     private val preferences by lazy { getSharedPreferences("launcher", MODE_PRIVATE) }
+    private val weather by lazy { TvWeather(preferences, lifecycleScope) }
     private val wallpaperStore by lazy { WallpaperStore(this) }
     private var apps by mutableStateOf(emptyList<TvApp>())
     private var appsLoaded by mutableStateOf(false)
     private var refreshJob: Job? = null
-    private var favorites by mutableStateOf(emptySet<String>())
+    private var favorites by mutableStateOf(emptyList<String>())
     private var hiddenApps by mutableStateOf(emptySet<String>())
     private var recentAppIds by mutableStateOf(emptyList<String>())
+    private var clearedVideos by mutableStateOf(emptySet<String>())
+    private var watchVideos by mutableStateOf(emptyList<WatchNextVideo>())
+    private var showWatchVideos by mutableStateOf(false)
+    private var watchJob: Job? = null
+    private val watchPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) setWatchVideos(true)
+    }
+    private var lightTheme by mutableStateOf(false)
+    private var onlineArt by mutableStateOf(false)
     private var showContinue by mutableStateOf(true)
     private var largeTiles by mutableStateOf(false)
-    private var wallpaperRevision by mutableStateOf(0)
+    private var wallpaperRevision by mutableIntStateOf(0)
     private val appChanges = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             refreshApps()
@@ -58,9 +73,18 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        favorites = readAppIds("favorites")
+        favorites = preferences.getString("favorite_order", null)?.let { saved ->
+            runCatching {
+                val items = JSONArray(saved)
+                (0 until items.length()).map { packageId(items.getString(it)) }.distinct()
+            }.getOrNull()
+        } ?: readAppIds("favorites").sorted()
         hiddenApps = readAppIds("hidden_apps")
         recentAppIds = readRecentApps()
+        clearedVideos = preferences.getStringSet("cleared_continue_videos", emptySet()).orEmpty().toSet()
+        showWatchVideos = preferences.getBoolean("show_watch_videos", false)
+        lightTheme = preferences.getBoolean("light_theme", false)
+        onlineArt = preferences.getBoolean("online_watch_art", false)
         showContinue = preferences.getBoolean("show_continue", true)
         largeTiles = preferences.getBoolean("large_tiles", false)
         val store = PersonalizationStore(this)
@@ -69,13 +93,16 @@ class MainActivity : ComponentActivity() {
             var wallpaperAddress by rememberSaveable {
                 mutableStateOf(preferences.getString("wallpaper_service", "").orEmpty())
             }
-            val wallpaper by produceState<ImageBitmap?>(null, wallpaperRevision) {
-                value = withContext(Dispatchers.IO) { wallpaperStore.read() }
+            var wallpaper by remember { mutableStateOf<ImageBitmap?>(null) }
+            LaunchedEffect(wallpaperRevision) {
+                wallpaper = withContext(Dispatchers.IO) { wallpaperStore.read() }
             }
+            val palette = if (lightTheme) LightTvPalette else DarkTvPalette
             MaterialTheme {
+                CompositionLocalProvider(LocalTvPalette provides palette) {
                 if (!appsLoaded) {
                     LauncherLoading()
-                    return@MaterialTheme
+                    return@CompositionLocalProvider
                 }
                 if (wallpaperOpen) {
                     WallpaperScreen(
@@ -97,10 +124,13 @@ class MainActivity : ComponentActivity() {
                         },
                         close = { wallpaperOpen = false },
                     )
-                    return@MaterialTheme
+                    return@CompositionLocalProvider
                 }
                 PersonalizationScreen(
                     title = "TezVizard TV",
+                    backgroundColor = palette.background,
+                    textColor = palette.ink,
+                    accentTextColor = palette.ink,
                     store = store,
                     homeContent = { name, accent, personalize ->
                         TvHome(
@@ -125,9 +155,32 @@ class MainActivity : ComponentActivity() {
                             launch = ::launch,
                             resumeApp = ::resumeApp,
                             toggleFavorite = ::toggleFavorite,
+                            moveFavorite = ::moveFavorite,
+                            pinAll = ::setAllFavorites,
+                            lightTheme = lightTheme,
+                            onlineArt = onlineArt,
+                            toggleTheme = {
+                                lightTheme = !lightTheme
+                                preferences.edit().putBoolean("light_theme", lightTheme).apply()
+                            },
+                            toggleOnlineArt = {
+                                onlineArt = !onlineArt
+                                preferences.edit().putBoolean("online_watch_art", onlineArt).apply()
+                            },
+                            watchVideos = watchVideos.filterNot { it.historyKey in clearedVideos },
+                            clearContinue = ::clearContinue,
+                            showWatchVideos = showWatchVideos,
+                            toggleWatchVideos = ::toggleWatchVideos,
+                            resumeVideo = ::resumeVideo,
+                            weatherCity = weather.city,
+                            setWeatherCity = weather::updateCity,
+                            weather = weather.summary,
                             toggleHidden = ::toggleHidden,
                             personalize = personalize,
                             openSettings = ::openSettings,
+                            openWifi = ::openWifi,
+                            openHomeSetup = ::openHomeSetup,
+                            openStockHome = ::openStockHome,
                         )
                     },
                 ) { label, onClick ->
@@ -135,10 +188,23 @@ class MainActivity : ComponentActivity() {
                         Text(label, fontFamily = LocalPersonalizationFont.current)
                     }
                 }
+                }
             }
         }
         registerAppChanges()
         refreshApps()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        weather.refresh()
+        refreshWatchVideos()
+    }
+
+    override fun onStop() {
+        weather.pause()
+        watchJob?.cancel()
+        super.onStop()
     }
 
     private fun registerAppChanges() {
@@ -222,17 +288,134 @@ class MainActivity : ComponentActivity() {
     // Earlier launcher builds stored package/activity. Keep those preferences at package level.
     private fun packageId(value: String): String = value.substringBefore('/')
 
+    private fun clearContinue(id: String) {
+        clearedVideos = (clearedVideos + watchVideos.filter { it.packageName == id }.map { it.historyKey })
+            .toList().takeLast(300).toSet()
+        recentAppIds = recentAppIds.filterNot { it == id }
+        preferences.edit().putStringSet("cleared_continue_videos", clearedVideos)
+            .putString("recent_apps", JSONArray(recentAppIds).toString()).apply()
+    }
+
+    private fun toggleWatchVideos() {
+        if (showWatchVideos) {
+            setWatchVideos(false)
+        } else if (ContextCompat.checkSelfPermission(this, READ_TV_LISTINGS) == PackageManager.PERMISSION_GRANTED) {
+            setWatchVideos(true)
+        } else {
+            watchPermission.launch(READ_TV_LISTINGS)
+        }
+    }
+
+    private fun setWatchVideos(enabled: Boolean) {
+        preferences.edit().putBoolean("show_watch_videos", enabled).apply()
+        showWatchVideos = enabled
+        refreshWatchVideos()
+    }
+
+    private fun refreshWatchVideos() {
+        watchJob?.cancel()
+        if (!showWatchVideos || ContextCompat.checkSelfPermission(this, READ_TV_LISTINGS) != PackageManager.PERMISSION_GRANTED) {
+            watchVideos = emptyList()
+            return
+        }
+        watchJob = lifecycleScope.launch {
+            watchVideos = withContext(Dispatchers.IO) { readWatchNext(contentResolver) }
+        }
+    }
+
+    private fun resumeVideo(video: WatchNextVideo) {
+        val intent = video.resumeIntent()
+        if (intent != null) {
+            val app = apps.firstOrNull { it.id == video.packageName } ?: return
+            openApp(app, intent)
+        }
+    }
+
     private fun openSettings() {
-        try {
-            startActivity(Intent(Settings.ACTION_SETTINGS))
-        } catch (_: ActivityNotFoundException) {
+        if (!openSystemPage(Settings.ACTION_SETTINGS)) {
             Toast.makeText(this, "TV settings are unavailable.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun openWifi() {
+        if (!openSystemPage(Settings.ACTION_WIFI_SETTINGS)) {
+            Toast.makeText(this, "Opening TV settings. Choose Network & Internet.", Toast.LENGTH_SHORT).show()
+            openSettings()
+        }
+    }
+
+    private fun openHomeSetup() {
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Set TezVizard as Home")
+            .setMessage(
+                "Choose TezVizard in Default Home. If this TV keeps opening stock Home, " +
+                    "enable TezVizard Home redirect under Accessibility. You can turn it off there at any time.",
+            )
+            .setPositiveButton("Default Home") { _, _ ->
+                if (!openAvailableSettingsPage(Settings.ACTION_HOME_SETTINGS)) {
+                    Toast.makeText(this, "This TV has no Home chooser. Use Accessibility.", Toast.LENGTH_LONG).show()
+                    openAccessibilitySettings()
+                }
+            }
+            .setNeutralButton("Accessibility") { _, _ -> openAccessibilitySettings() }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun openStockHome() {
+        if (!TvHomeRouting.openStock(this)) {
+            Toast.makeText(this, "Stock Android TV Home is unavailable.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun openAccessibilitySettings() {
+        if (!openAvailableSettingsPage(Settings.ACTION_ACCESSIBILITY_SETTINGS)) {
+            Toast.makeText(this, "Choose Device Preferences → Accessibility.", Toast.LENGTH_LONG).show()
+            openSettings()
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun openAvailableSettingsPage(action: String): Boolean {
+        val activity = packageManager.resolveActivity(Intent(action), 0)?.activityInfo ?: return false
+        return !activity.name.contains("Stub") && openSystemPage(action)
+    }
+
+    private fun openSystemPage(action: String): Boolean {
+        try {
+            startActivity(Intent(action))
+            return true
+        } catch (_: ActivityNotFoundException) {
+            return false
+        } catch (_: SecurityException) {
+            return false
         }
     }
 
     private fun toggleFavorite(app: TvApp) {
         favorites = if (app.id in favorites) favorites - app.id else favorites + app.id
-        preferences.edit().putStringSet("favorites", favorites).apply()
+        saveFavoriteOrder()
+    }
+
+    private fun setAllFavorites(pin: Boolean) {
+        favorites = if (pin) {
+            (favorites + apps.map(TvApp::id).filterNot { it in hiddenApps }).distinct()
+        } else emptyList()
+        saveFavoriteOrder()
+    }
+
+    private fun moveFavorite(id: String, offset: Int) {
+        val visible = favorites.filter { candidate -> candidate !in hiddenApps && apps.any { it.id == candidate } }
+        val neighbor = visible.getOrNull(visible.indexOf(id) + offset) ?: return
+        val from = favorites.indexOf(id)
+        val to = favorites.indexOf(neighbor)
+        if (from < 0 || from == to) return
+        favorites = favorites.toMutableList().apply { this[from] = neighbor; this[to] = id }
+        saveFavoriteOrder()
+    }
+
+    private fun saveFavoriteOrder() {
+        preferences.edit().putString("favorite_order", JSONArray(favorites).toString()).apply()
     }
 
     private fun toggleHidden(app: TvApp) {

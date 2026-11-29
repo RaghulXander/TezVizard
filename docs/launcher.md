@@ -1,14 +1,27 @@
 # TezVizard TV launcher
 
 Home uses local banners and icons supplied by installed TV apps.
-Use **Edit favorites** to pick the apps shown by default. **Continue**
+Use **Manage apps** to pin favorites or hide apps. **Continue**
 shows up to six apps last launched from TezVizard, newest first. Opening
 one lets that app restore its own session. Streaming services manage
 their episode history and playback position. **Home layout** controls
-tile size and whether the Continue row is visible. Its **App visibility**
-option hides apps from both the grid and Continue row. Open the same menu
-to show them again. Newly installed TV apps appear in **All apps**. Use
-**Edit favorites** to add one to the Favorites view.
+tile size and whether the Continue row is visible. Hidden apps disappear
+from All apps, Favorites, and Continue. Use **Show** in Manage apps to
+bring one back. Newly installed TV apps appear in **All apps**.
+
+Turn on **Home layout → Continue videos** and allow access to TV listings
+to show unfinished titles shared through Android TV Watch Next. Each
+compatible app can show up to five titles with matching thumbnail slots.
+An app icon fills the slot when title art is unavailable. **Online thumbnails**
+is off by default and downloads still images only for tiles that appear.
+Apps that keep playback private still open from the regular Continue row.
+In **Manage apps → Reorder**, select a favorite, use **Up** or **Down** to
+move it, and press **OK** again to finish. **Pin all** adds visible apps,
+and **Unpin all** clears the Favorites list.
+Choose **Theme** in Home layout to switch between light and dark palettes.
+The TV clock follows the system time
+format. Choose **Set weather** to enter a city and display its current
+temperature using [Open-Meteo](https://open-meteo.com/).
 
 Build the APK with `./gradlew :launcher:assembleDebug`. Use the TV's exact
 ADB serial in place of `TV_SERIAL`.
@@ -18,58 +31,26 @@ adb -s TV_SERIAL install -r launcher/build/outputs/apk/debug/launcher-debug.apk
 adb -s TV_SERIAL shell am start -n dev.tezvizard.launcher/.MainActivity
 ```
 
-Use the physical remote to try navigation, open a favorite app, and verify
-you can get to Settings and inputs. TezVizard registers as a Home option.
-If Android shows a Home app chooser during preview, select the stock Home
-until you are ready to switch. First record the Home component reported by Android.
+## Home buttons
 
-```bash
-adb -s TV_SERIAL shell cmd package resolve-activity --brief --user 0 -a android.intent.action.MAIN -c android.intent.category.HOME
-```
+Open **Default Home** in TezVizard. If the TV provides a Home chooser,
+select **TezVizard TV**. TezVizard registers as an Android Home app.
 
-Take the component from the last line and save it as `STOCK_HOME` for
-recovery. On the captured Mi TV 4X it was
-`com.google.android.tvlauncher/.MainActivity`. When ready to switch:
+On the Mi TV 4X (MiTV-AXSO2) build we checked, Android accepted a
+preferred Home component while continuing to resolve the physical Home
+button to Google's launcher. To keep both launchers accessible, open
+**Default Home → Accessibility**, then enable **TezVizard Home redirect**.
+If the TV opens its Settings menu, select **Device Preferences → Accessibility**.
+It reacts to the stock Android TV Home activity coming to the foreground
+and does not retrieve screen contents. Disable the service via the same
+system menu to turn the redirect off. Firmware support varies.
 
-```bash
-adb -s TV_SERIAL shell cmd package set-home-activity --user 0 dev.tezvizard.launcher/.Home
-```
+The round **Stock Android TV Home** icon opens the original Google
+launcher explicitly. Leave it installed and enabled if you use that
+shortcut. The phone remote's **Home** button opens TezVizard via Wi-Fi
+app link when the TV supports it. Its separate round icon opens stock
+Home. With Bluetooth or a TV without app links, Home uses the TV's
+default Home handling.
 
-Press Home and verify the selected launcher, inputs, Settings, and Wi-Fi.
-The stock launcher and PatchWall stay installed and enabled. This launcher
-avoids loads initiated by its own Home screen. App-specific ads and
-background activity from other packages are controlled separately by those
-apps or the firmware.
-
-To restore stock Home, replace `STOCK_HOME` with the saved component.
-
-```bash
-adb -s TV_SERIAL shell cmd package set-home-activity --user 0 STOCK_HOME
-```
-
-Check that Home opens the stock launcher. If firmware rejects the switch,
-use the TV's Home app selector if available.
-
-## Mi TV 4X (MiTV-AXSO2)
-
-On the captured build, `set-home-activity` reports success while the Home
-resolver continues to select Google's priority-2 activity. For this model,
-keep an ADB session connected and prepare the following recovery commands.
-They restore the stock package's captured default state and select its Home activity.
-
-```bash
-adb -s TV_SERIAL shell pm default-state --user 0 com.google.android.tvlauncher
-adb -s TV_SERIAL shell cmd package set-home-activity --user 0 com.google.android.tvlauncher/.MainActivity
-```
-
-After confirming TezVizard works when opened directly, try disabling Google
-Home for user 0 and selecting TezVizard again.
-
-```bash
-adb -s TV_SERIAL shell pm disable-user --user 0 com.google.android.tvlauncher
-adb -s TV_SERIAL shell cmd package set-home-activity --user 0 dev.tezvizard.launcher/.Home
-adb -s TV_SERIAL shell cmd package resolve-activity --brief --user 0 -a android.intent.action.MAIN -c android.intent.category.HOME
-```
-
-Press the physical Home button and verify Settings, inputs, and Wi-Fi before
-rebooting. If any of these checks fail, run the recovery commands.
+**Settings** opens system settings and **Wi-Fi** opens the network page
+on firmware supporting Android's Wi-Fi settings action.

@@ -11,6 +11,22 @@ Wi-Fi uses Android TV Remote v2 and requires Android TV Remote Service on
 the TV. The phone keeps its private key in Android Keystore and pins the
 TV's public key after successful pairing.
 
+The remote includes a directional pad, Back, Home, Exit, volume and
+playback controls. The volume meter appears when the TV reports its
+level and range over Wi-Fi. The TV player decides the skip interval. Wi-Fi adds
+Power and Google Assistant. TVs that negotiate voice input can use the
+phone's microphone after permission is granted. Tap again to finish, or
+recording ends after ten seconds. Voice audio goes to the paired TV.
+
+The YouTube, Prime Video, JioHotstar, Netflix, and Files shortcuts require
+the matching TV app, TezVizard TV, and Wi-Fi app-link support on the TV.
+Bluetooth remotes use the TV's Bluetooth keyboard mappings.
+
+On compatible Wi-Fi connections, **Home** opens TezVizard TV. The round
+**Stock Android TV Home** icon opens Google's original launcher. Both
+require the updated TezVizard TV app.
+The shortcuts next to Power also open **TV settings** and **TV Wi-Fi**.
+
 ## Bluetooth
 
 1. Open **Connect TV → Bluetooth → Make phone discoverable**. Allow Nearby devices if Android asks.
@@ -28,4 +44,5 @@ Use the menu to open **Wallpapers**, **Personalize**, or **Appearance**.
 Appearance supports **Light**, **Dark**, and the Android system setting.
 
 [Wi-Fi protocol reference](https://github.com/tronikos/androidtvremote2) ·
-[Android Bluetooth HID Device reference](https://developer.android.com/reference/android/bluetooth/BluetoothHidDevice)
+[Android Bluetooth HID Device reference](https://developer.android.com/reference/android/bluetooth/BluetoothHidDevice) ·
+[Material Symbols by Google](https://developers.google.com/fonts/docs/material_symbols)
