@@ -5,14 +5,20 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.Drawable
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,16 +29,12 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -51,7 +53,6 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
@@ -76,7 +77,7 @@ import dev.tezvizard.personalization.LocalPersonalizationFont
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-@OptIn(ExperimentalTvMaterial3Api::class)
+@OptIn(ExperimentalTvMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun TvHome(
     name: String,
@@ -97,6 +98,8 @@ internal fun TvHome(
     moveFavorite: (String, Int) -> Unit,
     pinAll: (Boolean) -> Unit,
     lightTheme: Boolean,
+    tvColor: TvColor,
+    cycleTvColor: () -> Unit,
     onlineArt: Boolean,
     toggleTheme: () -> Unit,
     toggleOnlineArt: () -> Unit,
@@ -122,7 +125,7 @@ internal fun TvHome(
     var manageOpen by rememberSaveable { mutableStateOf(false) }
     var layoutOpen by rememberSaveable { mutableStateOf(false) }
     val appControls = remember { FocusRequester() }
-    val gridState = rememberLazyGridState()
+    val homeList = rememberLazyListState()
     val availableApps = apps.filterNot { it.id in hiddenApps }
     val dock = favorites.mapNotNull(availableApps.associateBy(TvApp::id)::get)
     val showingLibrary = showAll
@@ -144,10 +147,12 @@ internal fun TvHome(
             manageOpen = false
         }
     }
-    LaunchedEffect(manageOpen) {
-        if (!manageOpen) appControls.requestFocus()
+    LaunchedEffect(showAll, continueOpen) {
+        val tabs = homeList.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "app-tabs" }
+        if (tabs != null && homeList.firstVisibleItemIndex > tabs.index) {
+            homeList.scrollToItem(tabs.index)
+        }
     }
-    LaunchedEffect(showAll, continueOpen) { gridState.scrollToItem(0) }
     BackHandler(enabled = layoutOpen || continueOpen || showAll) {
         when {
             layoutOpen -> layoutOpen = false
@@ -161,34 +166,19 @@ internal fun TvHome(
             Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             Box(Modifier.fillMaxSize().background(palette.wallpaperTint))
         }
-        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 42.dp, end = 42.dp, top = 12.dp, bottom = 4.dp).focusGroup(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                HomeAction("Apps", accent, modifier = Modifier.focusRequester(appControls),
-                    selected = !continueOpen && showingLibrary) { continueOpen = false; showAll = true }
-                HomeAction("Favorites", accent, selected = !continueOpen && !showingLibrary) {
-                    continueOpen = false
-                    showAll = false
-                }
-                HomeAction("Continue", accent, selected = continueOpen) { continueOpen = true }
-                HomeAction("Manage apps", accent) { manageOpen = true }
-                Box(Modifier.weight(1f))
-                HomeAction("Settings", accent, openSettings)
-                HomeAction("Wi-Fi", accent, openWifi)
-                HomeAction("Memory", accent) { memoryOpen = true }
-            }
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = if (largeTiles) 164.dp else 124.dp),
-                state = gridState,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 42.dp, vertical = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+        BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+            val sidePadding = 42.dp
+            val tileGap = 14.dp
+            val minimumTile = if (largeTiles) 164.dp else 124.dp
+            val columns = ((maxWidth - sidePadding * 2 + tileGap) / (minimumTile + tileGap))
+                .toInt().coerceAtLeast(1)
+            LazyColumn(
+                state = homeList,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = sidePadding, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(28.dp),
             ) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
+                item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -217,41 +207,51 @@ internal fun TvHome(
                         }
                     }
                 }
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(palette.action, palette.panel),
-                                ),
-                            )
-                            .padding(horizontal = 24.dp, vertical = 20.dp),
-                    ) {
-                        Text(
-                            if (name.isBlank()) "Welcome home" else "Welcome, $name",
-                            color = palette.ink,
-                            fontFamily = font,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 34.sp,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                item { TvWelcome(name) }
+                stickyHeader(key = "app-tabs") {
+                    Box(Modifier.fillMaxWidth().background(palette.background).padding(vertical = 10.dp)) {
+                        val shape = RoundedCornerShape(20.dp)
+                        FlowRow(
+                            Modifier.fillMaxWidth().clip(shape).background(palette.panel)
+                                .border(1.dp, palette.track.copy(alpha = .38f), shape)
+                                .padding(horizontal = 10.dp, vertical = 9.dp).focusGroup(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            HomeAction("All apps", accent, modifier = Modifier.focusRequester(appControls),
+                                selected = !continueOpen && showingLibrary, icon = R.drawable.ic_home_layout) {
+                                continueOpen = false
+                                showAll = true
+                            }
+                            HomeAction("Favorites", accent, selected = !continueOpen && !showingLibrary, icon = R.drawable.ic_tv_star) {
+                                continueOpen = false
+                                showAll = false
+                            }
+                            HomeAction("Continue", accent, selected = continueOpen, icon = R.drawable.ic_tv_play) { continueOpen = true }
+                            HomeAction("Manage apps", accent, icon = R.drawable.ic_personalization) { manageOpen = true }
+                            HomeAction("Settings", accent, icon = R.drawable.ic_tv_settings, onClick = openSettings)
+                            HomeAction("Wi-Fi", accent, icon = R.drawable.ic_tv_wifi, onClick = openWifi)
+                            HomeAction("Set as Home", accent, icon = dev.tezvizard.personalization.R.drawable.ic_stock_home,
+                                onClick = openHomeSetup)
+                            HomeAction("Memory", accent, icon = R.drawable.ic_tv_memory) { memoryOpen = true }
+                        }
+                    }
+                    LaunchedEffect(manageOpen) {
+                        if (!manageOpen) appControls.requestFocus()
                     }
                 }
                 if (layoutOpen) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
+                    item {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             HomeAction(if (largeTiles) "Tile size: Large" else "Tile size: Compact", accent, toggleTileSize)
                             HomeAction(if (showContinue) "Continue row: On" else "Continue row: Off", accent, toggleContinue)
                             HomeAction(if (lightTheme) "Theme: Light" else "Theme: Dark", accent, toggleTheme)
-                            HomeAction("Default Home", accent, openHomeSetup)
                             HomeAction("Done", accent) { layoutOpen = false }
                         }
                     }
-                    item(span = { GridItemSpan(maxLineSpan) }) {
+                    item {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            HomeAction("Color: ${tvColor.label}", accent, cycleTvColor)
                             HomeAction(if (showWatchVideos) "Continue videos: On" else "Continue videos: Off", accent, toggleWatchVideos)
                             if (showWatchVideos) HomeAction(
                                 if (onlineArt) "Online thumbnails: On" else "Online thumbnails: Off", accent, toggleOnlineArt,
@@ -263,7 +263,7 @@ internal fun TvHome(
                     }
                 }
                 if (showContinue && continueOpen && visibleRecentApps.isNotEmpty()) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
+                    item {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(
                                 "Recent apps",
@@ -288,25 +288,21 @@ internal fun TvHome(
                 if (showContinue && showWatchVideos && continueOpen) {
                     for ((packageName, videos) in videosByApp) {
                         val app = availableApps.firstOrNull { it.id == packageName } ?: continue
-                        item(key = "watch-${app.id}", span = { GridItemSpan(maxLineSpan) }) {
+                        item(key = "watch-${app.id}") {
                             WatchVideoRow(app.label, videos, accent, onlineArt, resumeVideo) { clearContinue(app.id) }
                         }
                     }
                 }
                 if (continueOpen) {
                     if (!showContinue || (visibleRecentApps.isEmpty() && (!showWatchVideos || videosByApp.isEmpty()))) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
+                        item {
                             Text(if (showContinue) "Nothing to continue yet." else "Continue is off in Home layout.",
                                 color = palette.secondary, fontFamily = font)
                         }
                     }
                 } else {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Text(if (showingLibrary) "All apps" else "Favorites", color = palette.ink,
-                            fontFamily = font, fontWeight = FontWeight.Bold, fontSize = 23.sp)
-                    }
                     if (visibleApps.isEmpty()) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
+                        item {
                             Text(
                                 if (showingLibrary) "No visible TV apps. Use Manage apps to show them."
                                 else "No favorites yet. Use Manage apps to pin one.",
@@ -315,8 +311,17 @@ internal fun TvHome(
                             )
                         }
                     }
-                    items(visibleApps, key = TvApp::id) { app ->
-                        AppTile(app, app.label, accent) { launch(app) }
+                    items(visibleApps.chunked(columns), key = { row -> "apps-${row.first().id}" }) { row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(tileGap)) {
+                            row.forEach { app ->
+                                key(app.id) {
+                                    Box(Modifier.weight(1f)) {
+                                        AppTile(app, app.label, accent) { launch(app) }
+                                    }
+                                }
+                            }
+                            repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
                     }
                 }
             }
@@ -466,13 +471,15 @@ internal fun HomeAction(label: String, accent: Color, onClick: () -> Unit) {
 @Composable
 internal fun HomeAction(
     label: String, accent: Color, modifier: Modifier = Modifier, selected: Boolean = false,
-    enabled: Boolean = true, onClick: () -> Unit,
+    enabled: Boolean = true, icon: Int? = null, onClick: () -> Unit,
 ) {
     val palette = LocalTvPalette.current
+    var focused by remember { mutableStateOf(false) }
     Button(
         onClick = onClick,
-        modifier = modifier,
+        modifier = modifier.onFocusChanged { focused = it.isFocused },
         enabled = enabled,
+        contentPadding = if (icon != null) PaddingValues(horizontal = 10.dp, vertical = 8.dp) else ButtonDefaults.ContentPadding,
         colors = ButtonDefaults.colors(
             containerColor = if (selected) palette.selected else palette.action,
             contentColor = palette.ink,
@@ -480,12 +487,12 @@ internal fun HomeAction(
             focusedContentColor = Color(0xFF0B141B),
         ),
     ) {
-        Text(
-            label,
-            fontFamily = LocalPersonalizationFont.current,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        if (icon != null) {
+            Image(painterResource(icon), null, Modifier.size(18.dp),
+                colorFilter = ColorFilter.tint(if (focused) Color(0xFF0B141B) else palette.ink))
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(label, fontFamily = LocalPersonalizationFont.current, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

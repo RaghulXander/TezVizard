@@ -9,16 +9,24 @@ tile size and whether the Continue row is visible. Hidden apps disappear
 from All apps, Favorites, and Continue. Use **Show** in Manage apps to
 bring one back. Newly installed TV apps appear in **All apps**.
 
+The **All apps**, **Favorites**, and **Continue** tabs sit below the greeting
+and stay visible while scrolling. Use **Continue** for recent apps and
+unfinished titles.
 Turn on **Home layout → Continue videos** and allow access to TV listings
 to show unfinished titles shared through Android TV Watch Next. Each
 compatible app can show up to five titles with matching thumbnail slots.
 An app icon fills the slot when title art is unavailable. **Online thumbnails**
 is off by default and downloads still images only for tiles that appear.
 Apps that keep playback private still open from the regular Continue row.
+Use **Clear from Continue** on an app's row to hide its current entries in
+TezVizard. New playback progress can appear again. The streaming app
+retains its own progress.
 In **Manage apps → Reorder**, select a favorite, use **Up** or **Down** to
 move it, and press **OK** again to finish. **Pin all** adds visible apps,
 and **Unpin all** clears the Favorites list.
-Choose **Theme** in Home layout to switch between light and dark palettes.
+In **Home layout**, choose **Theme** for light or dark mode and **Color**
+to cycle Ocean, Forest, and Ember. The welcome message uses the TV's local
+time and shows a different line each day.
 The TV clock follows the system time
 format. Choose **Set weather** to enter a city and display its current
 temperature using [Open-Meteo](https://open-meteo.com/).
@@ -33,13 +41,13 @@ adb -s TV_SERIAL shell am start -n dev.tezvizard.launcher/.MainActivity
 
 ## Home buttons
 
-Open **Default Home** in TezVizard. If the TV provides a Home chooser,
+Open **Set as Home** beside **Wi-Fi** in TezVizard. If the TV provides a Home chooser,
 select **TezVizard TV**. TezVizard registers as an Android Home app.
 
 On the Mi TV 4X (MiTV-AXSO2) build we checked, Android accepted a
 preferred Home component while continuing to resolve the physical Home
 button to Google's launcher. To keep both launchers accessible, open
-**Default Home → Accessibility**, then enable **TezVizard Home redirect**.
+**Set as Home → Accessibility**, then enable **TezVizard Home redirect**.
 If the TV opens its Settings menu, select **Device Preferences → Accessibility**.
 It reacts to the stock Android TV Home activity coming to the foreground
 and does not retrieve screen contents. Disable the service via the same
@@ -54,3 +62,5 @@ default Home handling.
 
 **Settings** opens system settings and **Wi-Fi** opens the network page
 on firmware supporting Android's Wi-Fi settings action.
+**Memory** reports available and total device memory. **Clear TezVizard
+thumbnails** releases the launcher's cached artwork.

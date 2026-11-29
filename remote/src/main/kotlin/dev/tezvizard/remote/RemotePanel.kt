@@ -14,6 +14,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -24,13 +30,21 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 
 internal enum class RemoteGlyph(val icon: Int) {
     Menu(R.drawable.ic_remote_menu),
+    RemoteControl(R.drawable.ic_nav_remote),
+    Wallpaper(R.drawable.ic_nav_wallpaper),
+    Appearance(R.drawable.ic_nav_appearance),
+    Profile(R.drawable.ic_nav_profile),
     Connect(R.drawable.ic_remote_connect),
     Settings(R.drawable.ic_remote_settings),
+    AppGrid(R.drawable.ic_remote_app_grid),
+    Accessibility(R.drawable.ic_remote_accessibility),
     Wifi(R.drawable.ic_remote_wifi),
     StockHome(dev.tezvizard.personalization.R.drawable.ic_stock_home),
     Mic(R.drawable.ic_remote_mic),
@@ -66,6 +80,7 @@ internal fun RemotePanel(
     voice: () -> Unit,
     shortcut: (String) -> Unit,
     volume: TvVolume?,
+    layout: ShortcutLayout,
     send: (Int) -> Unit,
 ) {
     val view = LocalView.current
@@ -80,30 +95,30 @@ internal fun RemotePanel(
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         val wide = maxWidth >= 560.dp && maxHeight < 540.dp
         val pad = minOf(maxWidth - 50.dp, if (wide) 245.dp else 268.dp)
-        val groupSpace = if (maxHeight >= 680.dp) 13.dp else 8.dp
+        val groupSpace = ((maxHeight - 560.dp) / 8).coerceIn(14.dp, 29.dp)
         val body = Modifier.widthIn(max = if (wide) 740.dp else 435.dp).fillMaxWidth()
-            .verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 10.dp)
+            .verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 17.dp)
         if (wide) {
             Row(body, horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PowerAndAssistant(ready && wifi, voiceLabel, voice, dispatch, shortcutsReady, jump)
+                    PowerAndAssistant(ready && wifi, voiceLabel, voice, dispatch, shortcutsReady, jump, layout.tools)
                     DirectionPad(pad, ready, dispatch)
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     NavigationKeys(ready, dispatch)
                     VolumeKeys(ready, volume, dispatch)
-                    AppShortcuts(shortcutsReady, shortcut)
+                    AppShortcuts(shortcutsReady, layout.apps, shortcut)
                     MediaControls(ready, dispatch)
                 }
             }
         } else {
             Column(body, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(groupSpace)) {
-                PowerAndAssistant(ready && wifi, voiceLabel, voice, dispatch, shortcutsReady, jump)
+                PowerAndAssistant(ready && wifi, voiceLabel, voice, dispatch, shortcutsReady, jump, layout.tools)
                 DirectionPad(pad, ready, dispatch)
                 NavigationKeys(ready, dispatch)
                 VolumeKeys(ready, volume, dispatch)
-                AppShortcuts(shortcutsReady, shortcut)
+                AppShortcuts(shortcutsReady, layout.apps, shortcut)
                 MediaControls(ready, dispatch)
             }
         }
@@ -113,14 +128,18 @@ internal fun RemotePanel(
 @Composable
 private fun PowerAndAssistant(
     enabled: Boolean, voiceLabel: String, voice: () -> Unit, send: (Int) -> Unit,
-    shortcutsReady: Boolean, jump: (String) -> Unit,
+    shortcutsReady: Boolean, jump: (String) -> Unit, tools: List<String>,
 ) {
     val colors = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        SystemShortcut(RemoteGlyph.Settings, "TV settings", shortcutsReady) { jump("settings") }
-        SystemShortcut(RemoteGlyph.Wifi, "TV Wi-Fi", shortcutsReady) { jump("wifi") }
-        Key(RemoteGlyph.Power, "Power", KeyEvent.KEYCODE_POWER, enabled, send, tint = colors.error)
-        SystemShortcut(RemoteGlyph.StockHome, "Stock Android TV Home", shortcutsReady) { jump("stock") }
+    if (tools.isNotEmpty()) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            for (id in tools) {
+                when (id) {
+                    "power" -> Key(RemoteGlyph.Power, "Power", KeyEvent.KEYCODE_POWER, enabled, send, tint = colors.error, shape = ShortcutTileShape)
+                    else -> SystemShortcut(toolGlyph(id), toolOptions.getValue(id), shortcutsReady) { jump(id) }
+                }
+            }
+        }
     }
     Row(
         Modifier.height(48.dp).clip(RoundedCornerShape(26.dp)).background(colors.primaryContainer)
@@ -139,8 +158,8 @@ private fun PowerAndAssistant(
 private fun SystemShortcut(glyph: RemoteGlyph, label: String, enabled: Boolean, click: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Box(
-        Modifier.size(48.dp).clip(CircleShape).background(colors.surfaceVariant)
-            .border(1.dp, colors.outlineVariant, CircleShape)
+        Modifier.size(48.dp).clip(ShortcutTileShape).background(colors.surfaceVariant)
+            .border(1.dp, colors.outlineVariant, ShortcutTileShape)
             .clickable(enabled = enabled, role = Role.Button, onClick = click)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
@@ -199,6 +218,15 @@ private fun DirectionPad(diameter: Dp, ready: Boolean, send: (Int) -> Unit) {
 private fun VolumeKeys(ready: Boolean, volume: TvVolume?, send: (Int) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(24.dp)
+    var mutePresses by remember { mutableIntStateOf(0) }
+    var muteRequested by remember { mutableStateOf(false) }
+    LaunchedEffect(mutePresses, ready, volume) {
+        muteRequested = ready && volume == null && mutePresses > 0
+        if (muteRequested) {
+            delay(1600)
+            muteRequested = false
+        }
+    }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.weight(2f).clip(shape).background(colors.surfaceVariant)
             .border(1.dp, colors.outlineVariant, shape),
@@ -207,6 +235,7 @@ private fun VolumeKeys(ready: Boolean, volume: TvVolume?, send: (Int) -> Unit) {
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 val label = when {
+                    muteRequested -> "Mute requested"
                     volume == null -> "Volume"
                     volume.muted -> "Muted · ${volume.level}/${volume.maximum}"
                     else -> "${volume.level} / ${volume.maximum}"
@@ -223,40 +252,64 @@ private fun VolumeKeys(ready: Boolean, volume: TvVolume?, send: (Int) -> Unit) {
             }
             Key(RemoteGlyph.Plus, "Volume up", KeyEvent.KEYCODE_VOLUME_UP, ready, send, bare = true)
         }
-        Key(RemoteGlyph.Mute, "Mute", KeyEvent.KEYCODE_VOLUME_MUTE, ready, send, Modifier.weight(1f).height(48.dp))
+        Key(
+            RemoteGlyph.Mute, if (volume?.muted == true) "Unmute" else "Mute", KeyEvent.KEYCODE_VOLUME_MUTE,
+            ready, { code -> mutePresses++; send(code) },
+            Modifier.weight(1f).height(48.dp).semantics {
+                stateDescription = when (volume?.muted) {
+                    true -> "Muted"
+                    false -> "Sound on"
+                    null -> "Mute state unknown"
+                }
+            },
+            tint = if (volume?.muted == true) colors.onErrorContainer else colors.onSurface,
+            active = volume?.muted == true,
+            caption = volume?.muted == true,
+        )
     }
 }
 
-private data class AppShortcut(val id: String, val label: String, val brand: Color, val mark: String)
-private val tvShortcuts = listOf(
+internal data class AppShortcut(val id: String, val label: String, val brand: Color, val mark: String)
+internal val tvShortcuts = listOf(
     AppShortcut("youtube", "YouTube", Color(0xFFC41D2E), ""),
     AppShortcut("prime", "Prime", Color(0xFF005E86), "prime"),
     AppShortcut("hotstar", "Hotstar", Color(0xFF293D9A), "H"),
     AppShortcut("netflix", "Netflix", Color(0xFF191B21), "N"),
     AppShortcut("files", "Files", Color(0xFF315748), ""),
+    AppShortcut("zee5", "ZEE5", Color(0xFF513572), "Z5"),
+    AppShortcut("sony", "Sony LIV", Color(0xFF292E56), "LIV"),
+    AppShortcut("spotify", "Spotify", Color(0xFF176342), "S"),
+    AppShortcut("vlc", "VLC", Color(0xFF97420A), "V"),
+    AppShortcut("playstore", "Play Store", Color(0xFF24516C), "▶"),
 )
 
 @Composable
-private fun AppShortcuts(ready: Boolean, open: (String) -> Unit) {
+private fun AppShortcuts(ready: Boolean, ids: List<String>, open: (String) -> Unit) {
+    if (ids.isEmpty()) return
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        for (app in tvShortcuts) {
+        for (app in ids.mapNotNull(tvShortcuts.associateBy(AppShortcut::id)::get)) {
             Column(
-                Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable(enabled = ready, role = Role.Button) { open(app.id) }
+                Modifier.weight(1f).clip(ShortcutTileShape).clickable(enabled = ready, role = Role.Button) { open(app.id) }
                     .padding(vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Box(Modifier.size(38.dp).background(app.brand.copy(alpha = if (ready) 1f else .5f), RoundedCornerShape(11.dp)),
-                    contentAlignment = Alignment.Center) {
-                    when (app.id) {
-                        "youtube" -> RemoteIcon(RemoteGlyph.Play, Color.White, Modifier.size(22.dp))
-                        "files" -> RemoteIcon(RemoteGlyph.Folder, Color.White, Modifier.size(22.dp))
-                        else -> PhoneText(app.mark, color = if (app.id == "netflix") Color(0xFFFF5261) else Color.White,
-                            size = if (app.id == "prime") 10 else 19, bold = true)
-                    }
-                }
+                AppShortcutMark(app, ready, Modifier.size(38.dp))
                 PhoneText(app.label, color = MaterialTheme.colorScheme.onBackground, size = 11)
             }
+        }
+    }
+}
+
+@Composable
+internal fun AppShortcutMark(app: AppShortcut, enabled: Boolean, modifier: Modifier) {
+    Box(modifier.background(app.brand.copy(alpha = if (enabled) 1f else .5f), ShortcutTileShape),
+        contentAlignment = Alignment.Center) {
+        when (app.id) {
+            "youtube" -> RemoteIcon(RemoteGlyph.Play, Color.White, Modifier.size(19.dp))
+            "files" -> RemoteIcon(RemoteGlyph.Folder, Color.White, Modifier.size(19.dp))
+            else -> PhoneText(app.mark, color = if (app.id == "netflix") Color(0xFFFF5261) else Color.White,
+                size = if (app.id == "prime") 9 else 13, bold = true)
         }
     }
 }
@@ -265,11 +318,11 @@ private fun AppShortcuts(ready: Boolean, open: (String) -> Unit) {
 private fun MediaControls(ready: Boolean, send: (Int) -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(colors.surface)
-        .border(1.dp, colors.outlineVariant, RoundedCornerShape(28.dp)).padding(5.dp),
+        .border(1.dp, colors.outlineVariant, RoundedCornerShape(28.dp)).padding(6.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Key(RemoteGlyph.SeekBack, "Seek backward", KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD, ready, send, Modifier.weight(1f).height(48.dp), bare = true)
-        Key(RemoteGlyph.PlayPause, "Play or pause", KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, ready, send, Modifier.weight(1f).height(48.dp))
-        Key(RemoteGlyph.SeekForward, "Seek forward", KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD, ready, send, Modifier.weight(1f).height(48.dp), bare = true)
+        Key(RemoteGlyph.SeekBack, "Seek backward", KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD, ready, send, Modifier.weight(1f).height(62.dp), bare = true)
+        Key(RemoteGlyph.PlayPause, "Play or pause", KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, ready, send, Modifier.weight(1f).height(62.dp))
+        Key(RemoteGlyph.SeekForward, "Seek forward", KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD, ready, send, Modifier.weight(1f).height(62.dp), bare = true)
     }
 }
 
@@ -278,13 +331,15 @@ private fun Key(
     glyph: RemoteGlyph, label: String, code: Int, enabled: Boolean, send: (Int) -> Unit,
     modifier: Modifier = Modifier.size(48.dp), bare: Boolean = false, tint: Color = MaterialTheme.colorScheme.onSurface,
     caption: Boolean = false,
+    active: Boolean = false,
+    shape: RoundedCornerShape = RoundedCornerShape(18.dp),
 ) {
     val colors = MaterialTheme.colorScheme
     val ink = if (enabled) tint else colors.onSurfaceVariant.copy(alpha = .48f)
     Box(
-        modifier.clip(RoundedCornerShape(18.dp))
-            .then(if (bare) Modifier else Modifier.background(colors.surfaceVariant)
-                .border(1.dp, colors.outlineVariant, RoundedCornerShape(18.dp)))
+        modifier.clip(shape)
+            .then(if (bare) Modifier else Modifier.background(if (active) colors.errorContainer else colors.surfaceVariant)
+                .border(1.dp, colors.outlineVariant, shape))
             .clickable(enabled = enabled, role = Role.Button) { send(code) }
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,

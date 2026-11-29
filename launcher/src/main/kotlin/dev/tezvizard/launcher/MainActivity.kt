@@ -60,6 +60,7 @@ class MainActivity : ComponentActivity() {
     private val watchPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) setWatchVideos(true)
     }
+    private var tvColor by mutableStateOf(TvColor.OCEAN)
     private var lightTheme by mutableStateOf(false)
     private var onlineArt by mutableStateOf(false)
     private var showContinue by mutableStateOf(true)
@@ -83,6 +84,7 @@ class MainActivity : ComponentActivity() {
         recentAppIds = readRecentApps()
         clearedVideos = preferences.getStringSet("cleared_continue_videos", emptySet()).orEmpty().toSet()
         showWatchVideos = preferences.getBoolean("show_watch_videos", false)
+        tvColor = TvColor.entries.firstOrNull { it.name == preferences.getString("tv_color", null) } ?: TvColor.OCEAN
         lightTheme = preferences.getBoolean("light_theme", false)
         onlineArt = preferences.getBoolean("online_watch_art", false)
         showContinue = preferences.getBoolean("show_continue", true)
@@ -97,7 +99,7 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(wallpaperRevision) {
                 wallpaper = withContext(Dispatchers.IO) { wallpaperStore.read() }
             }
-            val palette = if (lightTheme) LightTvPalette else DarkTvPalette
+            val palette = tvColor.palette(lightTheme)
             MaterialTheme {
                 CompositionLocalProvider(LocalTvPalette provides palette) {
                 if (!appsLoaded) {
@@ -158,6 +160,11 @@ class MainActivity : ComponentActivity() {
                             moveFavorite = ::moveFavorite,
                             pinAll = ::setAllFavorites,
                             lightTheme = lightTheme,
+                            tvColor = tvColor,
+                            cycleTvColor = {
+                                tvColor = TvColor.entries[(tvColor.ordinal + 1) % TvColor.entries.size]
+                                preferences.edit().putString("tv_color", tvColor.name).apply()
+                            },
                             onlineArt = onlineArt,
                             toggleTheme = {
                                 lightTheme = !lightTheme

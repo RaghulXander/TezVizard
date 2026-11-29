@@ -40,11 +40,17 @@ Home. Some OEM firmware prioritizes its own launcher, including the
 tested Mi TV 4X build. See [the Home and recovery guide](docs/launcher.md)
 before making package or default-Home changes.
 
-## Launcher preview
+## Screenshots
 
-![TezVizard TV showing a greeting, app artwork, and a shortcut to a recent app](docs/screenshots/tv-home.png)
+### TV app library
 
-*Earlier TV preview captured on the Mi TV 4X. The display name was anonymized in the image.*
+![TezVizard TV on a Mi TV 4X, showing the All apps grid and the Favorites and Continue tabs](docs/screenshots/tv-apps.png)
+
+### Phone remote
+
+<img src="docs/screenshots/phone-remote.png" alt="TezVizard Remote connected over Wi-Fi, showing the directional pad, volume meter, app shortcuts, and playback controls" width="320">
+
+Captured on physical devices with personal display names removed.
 
 ## Device coverage
 

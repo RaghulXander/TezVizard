@@ -42,84 +42,76 @@ internal fun ConnectionDialog(
         if (ready && connectInProgress) dismiss()
     }
 
-    AlertDialog(
-        onDismissRequest = dismiss,
-        title = { PhoneText("Connect to TV", size = 24, bold = true) },
-        text = {
-            Column(Modifier.fillMaxWidth().heightIn(max = 500.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (!ready && !remote.busy && !remote.waitingForCode && resolving == null) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = mode == 0, onClick = { bluetooth?.close(); mode = 0 },
-                            label = { PhoneText("Wi-Fi") })
-                        FilterChip(selected = mode == 1, onClick = { remote.disconnect(); mode = 1 },
-                            label = { PhoneText("Bluetooth") })
-                    }
-                }
-                when {
-                    ready -> {
-                        PhoneText(if (bluetooth?.ready == true) bluetooth.status.orEmpty()
-                            else remote.savedName ?: "Connected over Wi-Fi")
-                        OutlinedButton(onClick = { connectInProgress = false; remote.disconnect(); bluetooth?.close() }) {
-                            PhoneText("Disconnect")
-                        }
-                    }
-                    mode == 1 -> BluetoothSetup(bluetooth) { connectInProgress = true }
-                    remote.waitingForCode -> {
-                        OutlinedTextField(
-                            code,
-                            { code = it.filter { char -> char in "0123456789abcdefABCDEF" }.uppercase().take(6) },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { PhoneText("Code shown on TV") },
-                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
-                            singleLine = true,
-                            enabled = !remote.busy,
-                        )
-                        Button(onClick = { connectInProgress = true; remote.confirm(code) },
-                            enabled = code.length == 6 && !remote.busy) { PhoneText("Confirm code") }
-                    }
-                    !remote.busy && resolving == null -> {
-                        if (remote.savedAddress != null) {
-                            OutlinedButton(onClick = {
-                                connectInProgress = true
-                                val name = remote.savedName
-                                if (name != null && name in devices) selectTv(name)
-                                else remote.savedAddress?.let { remote.connectSaved(it) }
-                            }, modifier = Modifier.fillMaxWidth()) {
-                                PhoneText(remote.savedName?.let { "Reconnect to $it" } ?: "Reconnect to saved TV")
-                            }
-                        }
-                        if (devices.isEmpty()) {
-                            PhoneText(if (discoveryError) "Wi-Fi discovery is unavailable."
-                                else "Looking for TVs nearby. Keep your TV awake and on the same Wi-Fi.")
-                        }
-                        devices.sorted().filterNot { it == remote.savedName }.forEach { name ->
-                            OutlinedButton(onClick = { code = ""; connectInProgress = true; selectTv(name) },
-                                modifier = Modifier.fillMaxWidth()) { PhoneText(name) }
-                        }
-                        resolutionError?.let { PhoneText(it, color = MaterialTheme.colorScheme.error) }
-                        TextButton(onClick = { manual = !manual }) {
-                            PhoneText(if (manual) "Hide manual setup" else "Enter IP address manually")
-                        }
-                        if (manual) {
-                            OutlinedTextField(address, { address = it.take(15) },
-                                modifier = Modifier.fillMaxWidth(), singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                                label = { PhoneText("TV IP address") })
-                            Button(onClick = { code = ""; connectInProgress = true; remote.beginPair(address) },
-                                enabled = address.isNotBlank()) { PhoneText("Pair TV") }
-                        }
-                        if (remote.savedAddress != null) {
-                            TextButton(onClick = { remote.forget(); address = "" }) { PhoneText("Forget saved TV") }
-                        }
-                    }
-                }
-                resolving?.let { PhoneText("Finding $it…") }
-                remote.status?.takeIf { mode == 0 && !ready }?.let { PhoneText(it) }
+    PhonePanel("Connect to TV", if (ready) "Done" else "Close", dismiss) {
+        if (!ready && !remote.busy && !remote.waitingForCode && resolving == null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = mode == 0, onClick = { bluetooth?.close(); mode = 0 },
+                    label = { PhoneText("Wi-Fi") })
+                FilterChip(selected = mode == 1, onClick = { remote.disconnect(); mode = 1 },
+                    label = { PhoneText("Bluetooth") })
             }
-        },
-        confirmButton = { TextButton(onClick = dismiss) { PhoneText(if (ready) "Done" else "Close") } },
-    )
+        }
+        when {
+            ready -> {
+                PhoneText(if (bluetooth?.ready == true) bluetooth.status.orEmpty()
+                    else remote.savedName ?: "Connected over Wi-Fi")
+                OutlinedButton(onClick = { connectInProgress = false; remote.disconnect(); bluetooth?.close() }) {
+                    PhoneText("Disconnect")
+                }
+            }
+            mode == 1 -> BluetoothSetup(bluetooth) { connectInProgress = true }
+            remote.waitingForCode -> {
+                OutlinedTextField(
+                    code,
+                    { code = it.filter { char -> char in "0123456789abcdefABCDEF" }.uppercase().take(6) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { PhoneText("Code shown on TV") },
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
+                    singleLine = true,
+                    enabled = !remote.busy,
+                )
+                Button(onClick = { connectInProgress = true; remote.confirm(code) },
+                    enabled = code.length == 6 && !remote.busy) { PhoneText("Confirm code") }
+            }
+            !remote.busy && resolving == null -> {
+                if (remote.savedAddress != null) {
+                    OutlinedButton(onClick = {
+                        connectInProgress = true
+                        val name = remote.savedName
+                        if (name != null && name in devices) selectTv(name)
+                        else remote.savedAddress?.let { remote.connectSaved(it) }
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        PhoneText(remote.savedName?.let { "Reconnect to $it" } ?: "Reconnect to saved TV")
+                    }
+                }
+                if (devices.isEmpty()) {
+                    PhoneText(if (discoveryError) "Wi-Fi discovery is unavailable."
+                        else "Looking for TVs nearby. Keep your TV awake and on the same Wi-Fi.")
+                }
+                devices.sorted().filterNot { it == remote.savedName }.forEach { name ->
+                    OutlinedButton(onClick = { code = ""; connectInProgress = true; selectTv(name) },
+                        modifier = Modifier.fillMaxWidth()) { PhoneText(name) }
+                }
+                resolutionError?.let { PhoneText(it, color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = { manual = !manual }) {
+                    PhoneText(if (manual) "Hide manual setup" else "Enter IP address manually")
+                }
+                if (manual) {
+                    OutlinedTextField(address, { address = it.take(15) },
+                        modifier = Modifier.fillMaxWidth(), singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                        label = { PhoneText("TV IP address") })
+                    Button(onClick = { code = ""; connectInProgress = true; remote.beginPair(address) },
+                        enabled = address.isNotBlank()) { PhoneText("Pair TV") }
+                }
+                if (remote.savedAddress != null) {
+                    TextButton(onClick = { remote.forget(); address = "" }) { PhoneText("Forget saved TV") }
+                }
+            }
+        }
+        resolving?.let { PhoneText("Finding $it…") }
+        remote.status?.takeIf { mode == 0 && !ready }?.let { PhoneText(it) }
+    }
 }
 
 @Composable

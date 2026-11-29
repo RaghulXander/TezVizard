@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
@@ -40,6 +41,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.Switch
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.rememberCoroutineScope
@@ -59,6 +61,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalView
@@ -78,6 +81,9 @@ import kotlinx.coroutines.withContext
 internal fun PhoneHome(
     personalize: () -> Unit,
     appearance: String,
+    lightMode: Boolean,
+    shortcutLayout: ShortcutLayout,
+    saveShortcuts: (ShortcutLayout) -> Unit,
     setAppearance: (String) -> Unit,
     devices: Set<String>,
     discoveryError: Boolean,
@@ -98,6 +104,7 @@ internal fun PhoneHome(
     var wallpapers by rememberSaveable { mutableStateOf(false) }
     var setup by rememberSaveable { mutableStateOf(false) }
     var connection by rememberSaveable { mutableStateOf(false) }
+    var editShortcuts by rememberSaveable { mutableStateOf(false) }
     var themes by rememberSaveable { mutableStateOf(false) }
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -135,21 +142,33 @@ internal fun PhoneHome(
                     Image(painterResource(R.drawable.tezvizard_remote_icon), null, Modifier.size(40.dp))
                     PhoneText("TezVizard", size = 24, bold = true)
                 }
-                NavigationDrawerItem(label = { PhoneText("Remote") }, selected = !wallpapers,
+                NavigationDrawerItem(label = { PhoneText("Remote") },
+                    icon = { RemoteIcon(RemoteGlyph.RemoteControl, LocalContentColor.current, Modifier.size(22.dp)) }, selected = !wallpapers,
                     onClick = { wallpapers = false; scope.launch { drawer.close() } })
-                NavigationDrawerItem(label = { PhoneText("Wallpapers") }, selected = wallpapers,
+                NavigationDrawerItem(label = { PhoneText("Wallpapers") },
+                    icon = { RemoteIcon(RemoteGlyph.Wallpaper, LocalContentColor.current, Modifier.size(22.dp)) }, selected = wallpapers,
                     onClick = { wallpapers = true; scope.launch { drawer.close() } })
-                NavigationDrawerItem(label = { PhoneText("Connect to TV") }, selected = false,
+                NavigationDrawerItem(label = { PhoneText("Connect to TV") },
+                    icon = { RemoteIcon(RemoteGlyph.Connect, LocalContentColor.current, Modifier.size(22.dp)) }, selected = false,
                     onClick = { scope.launch { drawer.close(); showConnection() } })
-                NavigationDrawerItem(label = { PhoneText("Appearance") }, selected = false,
+                NavigationDrawerItem(label = { PhoneText("Customize remote") },
+                    icon = { RemoteIcon(RemoteGlyph.AppGrid, LocalContentColor.current, Modifier.size(22.dp)) }, selected = false,
+                    onClick = { scope.launch { drawer.close(); editShortcuts = true } })
+                NavigationDrawerItem(label = { PhoneText("Appearance") },
+                    icon = { RemoteIcon(RemoteGlyph.Appearance, LocalContentColor.current, Modifier.size(22.dp)) }, selected = false,
                     onClick = { scope.launch { drawer.close(); themes = true } })
-                NavigationDrawerItem(label = { PhoneText("Personalize") }, selected = false,
+                NavigationDrawerItem(label = { PhoneText("Personalize") },
+                    icon = { RemoteIcon(RemoteGlyph.Profile, LocalContentColor.current, Modifier.size(22.dp)) }, selected = false,
                     onClick = { scope.launch { drawer.close(); personalize() } })
             }
         },
     ) {
-        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
-            .windowInsetsPadding(WindowInsets.safeDrawing)) {
+        val background = if (lightMode) {
+            Brush.verticalGradient(listOf(Color(0xFFE5F2FF), Color(0xFFF8FAFF), Color(0xFFE6F4F0)))
+        } else {
+            Brush.verticalGradient(listOf(Color(0xFF111F31), MaterialTheme.colorScheme.background))
+        }
+        Column(Modifier.fillMaxSize().background(background).windowInsetsPadding(WindowInsets.safeDrawing)) {
             Row(
                 Modifier.fillMaxWidth().padding(start = 6.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -177,6 +196,11 @@ internal fun PhoneHome(
                         }
                     }
                 }
+                if (!wallpapers) {
+                    TextButton(onClick = { editShortcuts = true }, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                        PhoneText("Edit", color = MaterialTheme.colorScheme.primary, size = 14, bold = true)
+                    }
+                }
                 TextButton(onClick = showConnection,
                     modifier = Modifier.semantics { contentDescription = "TV connection" }) {
                     RemoteIcon(RemoteGlyph.Connect, MaterialTheme.colorScheme.primary, Modifier.size(18.dp))
@@ -194,6 +218,7 @@ internal fun PhoneHome(
                     ready, wifi = remote.ready, shortcutsReady = remote.shortcutsReady,
                     voiceLabel = remote.voiceLabel, voice = voice, shortcut = remote::shortcut,
                     volume = remote.volume,
+                    layout = shortcutLayout,
                 ) { code ->
                     when {
                         bluetooth?.ready == true -> bluetooth.send(code)
@@ -255,22 +280,32 @@ internal fun PhoneHome(
             if (bluetooth?.ready != true) bluetooth?.close()
         }
     }
+    if (editShortcuts) ShortcutEditor(shortcutLayout, saveShortcuts) { editShortcuts = false }
     if (themes) {
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { themes = false },
-            title = { PhoneText("Appearance", size = 24, bold = true) },
-            text = {
-                Column {
-                    for ((value, label) in listOf("system" to "Use system setting", "light" to "Light", "dark" to "Dark")) {
-                        androidx.compose.material3.TextButton(onClick = { setAppearance(value); themes = false },
-                            modifier = Modifier.fillMaxWidth()) {
-                            PhoneText(label, bold = appearance == value)
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { themes = false }) { PhoneText("Close") } },
-        )
+        PhonePanel("Appearance", "Done", { themes = false }) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                PhoneText("Follow system theme", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface)
+                Switch(
+                    checked = appearance == "system",
+                    onCheckedChange = { enabled ->
+                        setAppearance(if (enabled) "system" else if (lightMode) "light" else "dark")
+                    },
+                    modifier = Modifier.semantics { contentDescription = "Follow system theme" },
+                )
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                PhoneText("Dark mode", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface)
+                Switch(
+                    checked = !lightMode,
+                    enabled = appearance != "system",
+                    onCheckedChange = { setAppearance(if (it) "dark" else "light") },
+                    modifier = Modifier.semantics { contentDescription = "Dark mode" },
+                )
+            }
+        }
     }
 }
 

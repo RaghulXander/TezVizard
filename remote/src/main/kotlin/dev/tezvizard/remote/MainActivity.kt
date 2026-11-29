@@ -18,6 +18,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -48,6 +49,7 @@ class MainActivity : ComponentActivity() {
     private val remoteController by lazy { RemoteController(preferences, lifecycleScope) }
     private var devices by mutableStateOf(emptySet<String>())
     private var discoveryError by mutableStateOf(false)
+    private var shortcuts by mutableStateOf(ShortcutLayout.default)
     private var appearance by mutableStateOf("system")
     private var resolving by mutableStateOf<String?>(null)
     private var resolutionError by mutableStateOf<String?>(null)
@@ -70,6 +72,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        shortcuts = ShortcutLayout.read(preferences)
         appearance = preferences.getString("appearance", "system") ?: "system"
         photos = readPhotos()
         val store = PersonalizationStore(this)
@@ -121,10 +124,18 @@ class MainActivity : ComponentActivity() {
                     backgroundColor = palette.background,
                     textColor = palette.onBackground,
                     accentTextColor = palette.primary,
+                    brand = { modifier ->
+                        androidx.compose.foundation.Image(
+                            androidx.compose.ui.res.painterResource(R.drawable.tezvizard_remote_icon), null, modifier,
+                        )
+                    },
                     homeContent = { _, _, personalize ->
                         PhoneHome(
                             personalize = personalize,
                             appearance = appearance,
+                            lightMode = !dark,
+                            shortcutLayout = shortcuts,
+                            saveShortcuts = { shortcuts = it; it.save(preferences) },
                             setAppearance = ::storeAppearance,
                             devices = devices,
                             discoveryError = discoveryError,
@@ -144,8 +155,14 @@ class MainActivity : ComponentActivity() {
                         )
                     },
                 ) { label, onClick ->
-                    Button(onClick = onClick) {
-                        Text(label, fontFamily = LocalPersonalizationFont.current)
+                    if (label == "Cancel") {
+                        TextButton(onClick = onClick) {
+                            Text(label, color = palette.error, fontFamily = LocalPersonalizationFont.current)
+                        }
+                    } else {
+                        Button(onClick = onClick) {
+                            Text(label, fontFamily = LocalPersonalizationFont.current)
+                        }
                     }
                 }
             }

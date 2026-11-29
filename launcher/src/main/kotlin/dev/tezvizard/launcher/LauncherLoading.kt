@@ -41,7 +41,7 @@ internal fun LauncherLoading() {
             activeDot = (activeDot + 1) % 3
         }
     }
-    Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF1C315A), Color(0xFF080E1C))))) {
+    Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0xFF42334E), Color(0xFF161320))))) {
         Image(painterResource(R.drawable.tezvizard_splash_mark), null, Modifier.align(Alignment.Center).size(128.dp))
         Image(
             painterResource(R.drawable.tezvizard_rocket), null,

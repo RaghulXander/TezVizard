@@ -26,6 +26,12 @@ On compatible Wi-Fi connections, **Home** opens TezVizard TV. The round
 **Stock Android TV Home** icon opens Google's original launcher. Both
 require the updated TezVizard TV app.
 The shortcuts next to Power also open **TV settings** and **TV Wi-Fi**.
+The editor also offers Display, Sound, App settings, and Accessibility.
+If the TV has no direct page for a shortcut, it opens its main Settings.
+Use **Edit** on the remote to add or remove tiles in **Controls** or
+**Apps**. Hold and drag an active tile to move it, then choose **Done** to
+save. Each group holds up to five shortcuts. The directional pad stays in
+place. A highlighted mute button indicates a mute state reported by the TV.
 
 ## Bluetooth
 

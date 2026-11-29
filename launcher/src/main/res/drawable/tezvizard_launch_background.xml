@@ -1,6 +1,7 @@
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
-        <shape><gradient android:type="linear" android:angle="315" android:startColor="#1C315A" android:endColor="#080E1C" /></shape>
+        <shape><gradient android:type="radial" android:centerX="0.5" android:centerY="0.5"
+            android:gradientRadius="360dp" android:startColor="#42334E" android:endColor="#161320" /></shape>
     </item>
     <item android:width="128dp" android:height="128dp" android:gravity="center"
         android:drawable="@drawable/tezvizard_splash_mark" />
