@@ -1,0 +1,246 @@
+{
+  "schemaVersion": 1,
+  "device": {
+    "brand": "Xiaomi",
+    "model": "Mi TV 4X 50-inch 4K",
+    "buildFingerprints": [
+      "Xiaomi/dangalUHD/dangalUHD:9/PI/6432:user/release-keys"
+    ]
+  },
+  "packages": [
+    {
+      "name": "android",
+      "risk": "never-touch",
+      "reason": "Android framework package.",
+      "breaks": "Core system operation."
+    },
+    {
+      "name": "com.android.systemui",
+      "risk": "never-touch",
+      "reason": "Android system interface.",
+      "breaks": "System dialogs and on-screen controls."
+    },
+    {
+      "name": "com.android.tv.settings",
+      "risk": "never-touch",
+      "reason": "Android TV settings application.",
+      "breaks": "Access to network, device and recovery settings."
+    },
+    {
+      "name": "com.android.providers.settings",
+      "risk": "never-touch",
+      "reason": "Android settings storage.",
+      "breaks": "System configuration and settings access."
+    },
+    {
+      "name": "com.android.captiveportallogin",
+      "risk": "never-touch",
+      "reason": "Handles network sign-in prompts.",
+      "breaks": "Wi-Fi login on captive networks."
+    },
+    {
+      "name": "com.android.bluetooth",
+      "risk": "never-touch",
+      "reason": "Bluetooth service.",
+      "breaks": "Bluetooth remote and accessory connections."
+    },
+    {
+      "name": "com.droidlogic.ble",
+      "risk": "never-touch",
+      "reason": "Vendor Bluetooth-related overlay.",
+      "breaks": "Vendor Bluetooth behavior may change."
+    },
+    {
+      "name": "com.android.inputdevices",
+      "risk": "never-touch",
+      "reason": "Input device configuration.",
+      "breaks": "Keyboard and hardware input handling."
+    },
+    {
+      "name": "com.google.android.inputmethod.latin",
+      "risk": "never-touch",
+      "reason": "Gboard keyboard present in this capture.",
+      "breaks": "On-screen typing and search."
+    },
+    {
+      "name": "com.google.android.tv.remote.service",
+      "risk": "never-touch",
+      "reason": "Android TV remote service.",
+      "breaks": "Compatible phone remote pairing and controls."
+    },
+    {
+      "name": "com.android.vending",
+      "risk": "never-touch",
+      "reason": "Google Play Store.",
+      "breaks": "Play Store installs and updates."
+    },
+    {
+      "name": "com.google.android.gms",
+      "risk": "never-touch",
+      "reason": "Google Play Services.",
+      "breaks": "Google APIs used by apps and Android TV features."
+    },
+    {
+      "name": "com.google.android.gsf",
+      "risk": "never-touch",
+      "reason": "Google Services Framework.",
+      "breaks": "Google account and service integration."
+    },
+    {
+      "name": "com.droidlogic.tvinput",
+      "risk": "never-touch",
+      "reason": "Vendor TV input package.",
+      "breaks": "HDMI or tuner inputs may stop working."
+    },
+    {
+      "name": "com.android.providers.tv",
+      "risk": "never-touch",
+      "reason": "Android TV channel and input provider.",
+      "breaks": "Channel data and input integrations."
+    },
+    {
+      "name": "com.android.tv",
+      "risk": "never-touch",
+      "reason": "Android Live TV package.",
+      "breaks": "Live TV and input access."
+    },
+    {
+      "name": "com.droidlogic.droidlivetv",
+      "risk": "never-touch",
+      "reason": "Vendor Live TV package.",
+      "breaks": "Vendor tuner and Live TV features."
+    },
+    {
+      "name": "com.droidlogic.tv.settings",
+      "risk": "never-touch",
+      "reason": "Vendor TV settings package.",
+      "breaks": "Vendor input and display controls may break."
+    },
+    {
+      "name": "mitv.service",
+      "risk": "never-touch",
+      "reason": "Xiaomi system TV service with vendor dependencies.",
+      "breaks": "TV controls or vendor integrations may stop working."
+    },
+    {
+      "name": "com.google.android.tvlauncher",
+      "risk": "never-touch",
+      "reason": "Android TV launcher present in the capture.",
+      "breaks": "Stock HOME and app navigation."
+    },
+    {
+      "name": "com.google.android.leanbacklauncher",
+      "risk": "never-touch",
+      "reason": "System launcher package present in the capture.",
+      "breaks": "Fallback HOME or stock navigation may be affected."
+    },
+    {
+      "name": "com.mitv.tvhome.atv",
+      "risk": "never-touch",
+      "reason": "PatchWall home package with unverified HOME and remote integration.",
+      "breaks": "PatchWall and its remote shortcut may stop working."
+    },
+    {
+      "name": "com.google.android.tungsten.setupwraith",
+      "risk": "never-touch",
+      "reason": "Google TV setup package with unverified HOME integration.",
+      "breaks": "Setup or recovery flows may be affected."
+    },
+    {
+      "name": "com.google.android.marvin.talkback",
+      "risk": "never-touch",
+      "reason": "TalkBack accessibility service.",
+      "breaks": "Spoken screen navigation."
+    },
+    {
+      "name": "com.xiaomi.mitv.updateservice",
+      "risk": "never-touch",
+      "reason": "Xiaomi firmware update service.",
+      "breaks": "Firmware update checks and delivery."
+    },
+    {
+      "name": "com.miui.tv.analytics",
+      "risk": "caution",
+      "reason": "MiTVBiAnalytics package appears to handle Xiaomi telemetry.",
+      "breaks": "Analytics reporting may stop; effects on Xiaomi apps are unverified."
+    },
+    {
+      "name": "com.xiaomi.statistic",
+      "risk": "caution",
+      "reason": "MiTVStat appears to handle Xiaomi usage statistics and shares Android's system UID on this build.",
+      "breaks": "Statistics reporting may stop; dependencies on this privileged package are unverified."
+    },
+    {
+      "name": "com.google.android.feedback",
+      "risk": "caution",
+      "reason": "Google feedback package.",
+      "breaks": "In-app feedback or crash-report submission may stop."
+    },
+    {
+      "name": "com.google.android.tv.bugreportsender",
+      "risk": "caution",
+      "reason": "Android TV bug report sender.",
+      "breaks": "Sending TV diagnostics may stop."
+    },
+    {
+      "name": "com.xm.webcontent",
+      "risk": "caution",
+      "reason": "Xiaomi web content package with unverified PatchWall dependencies.",
+      "breaks": "PatchWall content surfaces or links may fail."
+    },
+    {
+      "name": "com.mitv.tvhome.mitvplus",
+      "risk": "caution",
+      "reason": "Mi TV Plus integration appears in this build.",
+      "breaks": "Mi TV Plus and related launcher entries may fail."
+    },
+    {
+      "name": "com.xiaomi.floatingframe",
+      "risk": "caution",
+      "reason": "FloatingFrame system app with unverified overlay responsibilities.",
+      "breaks": "Xiaomi overlays may disappear or fail."
+    },
+    {
+      "name": "com.xiaomi.mitv.tvmanager",
+      "risk": "caution",
+      "reason": "Privileged Xiaomi TV Manager package.",
+      "breaks": "Maintenance tools may fail; vendor dependencies are unverified."
+    },
+    {
+      "name": "com.google.android.tvrecommendations",
+      "risk": "caution",
+      "reason": "Android TV recommendation package.",
+      "breaks": "Home recommendations or channel rows may be affected."
+    },
+    {
+      "name": "com.google.android.leanbacklauncher.recommendations",
+      "risk": "caution",
+      "reason": "System recommendation service for the Leanback launcher.",
+      "breaks": "Stock Home recommendation rows may stop updating."
+    },
+    {
+      "name": "com.google.android.music",
+      "risk": "caution",
+      "reason": "Google Play Music app present in the device capture.",
+      "breaks": "The Play Music app and its launcher entry are unavailable."
+    },
+    {
+      "name": "com.google.android.videos",
+      "risk": "caution",
+      "reason": "Google Play Movies app present in the device capture.",
+      "breaks": "The app and access to purchases through it are unavailable."
+    },
+    {
+      "name": "com.google.android.play.games",
+      "risk": "caution",
+      "reason": "Google Play Games app present in the device capture.",
+      "breaks": "The Play Games app and some game integrations may be unavailable."
+    },
+    {
+      "name": "com.analiti.fastest.android",
+      "risk": "caution",
+      "reason": "Analiti network diagnostics app installed on the TV.",
+      "breaks": "Analiti speed tests and network diagnostics are unavailable."
+    }
+  ]
+}

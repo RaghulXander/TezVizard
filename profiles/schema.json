@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "TezVizard device profile",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "device", "packages"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "device": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["brand", "model", "buildFingerprints"],
+      "properties": {
+        "brand": { "$ref": "#/$defs/text" },
+        "model": { "$ref": "#/$defs/text" },
+        "buildFingerprints": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/text" }
+        }
+      }
+    },
+    "packages": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "risk", "reason", "breaks"],
+        "properties": {
+          "name": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)*$" },
+          "risk": { "enum": ["safe", "caution", "never-touch"] },
+          "reason": { "$ref": "#/$defs/text" },
+          "breaks": { "$ref": "#/$defs/text" }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "packages": { "minItems": 1 } } },
+      "then": {
+        "properties": {
+          "device": { "properties": { "buildFingerprints": { "minItems": 1 } } }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "text": { "type": "string", "pattern": "^\\S[^\\r\\n]*$" }
+  }
+}
