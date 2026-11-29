@@ -1,26 +1,21 @@
-# Phone-to-TV wallpaper
+# Google Photos wallpaper
 
-The phone app previews a selected photo and allows replacing or removing
-that selection. This is the local preview. The TV download and account
-authorization flow are still pending.
+Choose **Wallpaper** in TezVizard Home and enter the HTTPS address of a
+[configured wallpaper service](../wallpaper-service/README.md). Select
+**Choose from Google Photos**, then scan the QR code on your phone. Your
+phone authorizes the session and picks one photo. The TV downloads the
+photo from the service and stores it as its Home background.
 
-Use AndroidX Activity's image-only `PickVisualMedia` contract. A compatible
-phone can show backed-up photos when Google Photos is enabled as its
-cloud media provider. The same contract can select local images when cloud
-media is unavailable. Use the returned content URI and transfer only the
-image the user confirms when implementing a local transfer option.
+TezVizard keeps one wallpaper on the TV. Selecting another photo replaces
+it. **Remove wallpaper** deletes the saved copy. The wallpaper stays
+visible offline, independently of Xiaomi's wallpaper app. The phone app
+also has a separate local photo preview.
 
-The requested TV-first flow uses Google's Photos Picker API. TezVizard
-starts an authorized picking session and shows the picker link as a QR code.
-The owner uses their phone to authorize and select. The TV downloads the
-selected image and keeps a private local copy for Home, independently of
-Xiaomi's wallpaper app. This path requires a configured OAuth client,
-and the TV needs network access during selection and download. Replace
-starts another picker session, while Remove deletes the local copy.
-The Library API is limited to app-created content, so this design uses
-explicit selection for each replacement.
+Google's limited-input TV authorization flow does not allow the Photos
+Picker scope. This implementation uses web authorization on the phone,
+followed by a Picker session. You choose which photo to share each time.
+[Google TV OAuth scopes](https://developers.google.com/identity/protocols/oauth2/limited-input-device#allowedscopes) ·
+[Photos Picker for TVs](https://developers.google.com/photos/picker/guides/picking-experience)
 
-- [Android Photo Picker and integration examples](https://developer.android.com/training/data-storage/shared/photo-picker)
-- [Google Photos cloud media settings](https://support.google.com/photos/answer/14442861)
-- [Google Photos API access changes](https://developers.google.com/photos/support/updates)
-- [QR-based Google Photos picking](https://developers.google.com/photos/picker/guides/picking-experience)
+The service and Android client are in this repo. Live Google account and
+TV verification still require a deployed OAuth configuration.

@@ -30,4 +30,5 @@ dependencies {
     implementation(project(":personalization"))
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.tv:tv-material:1.0.0")
+    implementation("com.google.zxing:core:3.5.3")
 }

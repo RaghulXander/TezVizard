@@ -28,6 +28,7 @@ to validate every profile in the test suite.
 
 ```bash
 python3 -m unittest discover -s tests
+node --test wallpaper-service/server.test.mjs
 ./gradlew :launcher:assembleDebug :remote:assembleDebug
 ```
 

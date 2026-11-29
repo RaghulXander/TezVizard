@@ -198,7 +198,7 @@ class MainActivity : ComponentActivity() {
                 }) { Text("Remove photo", fontFamily = font) }
             }
             photoError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontFamily = font) }
-            Text("Preview on this phone. TV wallpaper delivery is coming later.", fontFamily = font)
+            Text("For TV wallpaper, open Wallpaper on TezVizard Home.", fontFamily = font)
         }
     }
 

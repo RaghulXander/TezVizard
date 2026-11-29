@@ -60,6 +60,8 @@ import kotlinx.coroutines.withContext
 internal fun TvHome(
     name: String,
     accent: Color,
+    wallpaper: ImageBitmap?,
+    openWallpaper: () -> Unit,
     apps: List<TvApp>,
     appsLoaded: Boolean,
     favorites: Set<String>,
@@ -98,150 +100,158 @@ internal fun TvHome(
         }
     }
 
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = if (largeTiles) 164.dp else 124.dp),
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color(0xFF0B141B))
-            .windowInsetsPadding(WindowInsets.safeDrawing),
-        contentPadding = PaddingValues(horizontal = 42.dp, vertical = 26.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text(
-                    "TezVizard",
-                    modifier = Modifier.weight(1f),
-                    color = accent,
-                    fontFamily = font,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 21.sp,
-                )
-                HomeAction("Home layout", accent) { layoutOpen = !layoutOpen }
-                HomeAction("Personalization", accent, personalize)
-                HomeAction("TV settings", accent, openSettings)
-            }
+    Box(Modifier.fillMaxSize().background(Color(0xFF0B141B))) {
+        wallpaper?.let {
+            Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            Box(Modifier.fillMaxSize().background(Color(0xCC0B141B)))
         }
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(Color(0xFF192B34), Color(0xFF111B25)),
-                        ),
-                    )
-                    .padding(horizontal = 24.dp, vertical = 20.dp),
-            ) {
-                Text(
-                    if (name.isBlank()) "Welcome home" else "Welcome, $name",
-                    color = Color.White,
-                    fontFamily = font,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 34.sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        if (layoutOpen) {
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = if (largeTiles) 164.dp else 124.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing),
+            contentPadding = PaddingValues(horizontal = 42.dp, vertical = 26.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    HomeAction(if (largeTiles) "Tile size: Large" else "Tile size: Compact", accent, toggleTileSize)
-                    HomeAction(if (showContinue) "Continue row: On" else "Continue row: Off", accent, toggleContinue)
-                    HomeAction("App visibility", accent) {
-                        editing = false
-                        layoutOpen = false
-                        managingVisibility = true
-                    }
-                    HomeAction("Done", accent) { layoutOpen = false }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        "TezVizard",
+                        modifier = Modifier.weight(1f),
+                        color = accent,
+                        fontFamily = font,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 21.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    HomeAction("Home layout", accent) { layoutOpen = !layoutOpen }
+                    HomeAction("Wallpaper", accent, openWallpaper)
+                    HomeAction("Personalization", accent, personalize)
+                    HomeAction("TV settings", accent, openSettings)
                 }
             }
-        }
-        if (showContinue && !managingVisibility && visibleRecentApps.isNotEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(Color(0xFF192B34), Color(0xFF111B25)),
+                            ),
+                        )
+                        .padding(horizontal = 24.dp, vertical = 20.dp),
+                ) {
                     Text(
-                        "Continue",
+                        if (name.isBlank()) "Welcome home" else "Welcome, $name",
                         color = Color.White,
                         fontFamily = font,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 23.sp,
+                        fontSize = 34.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 5.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        items(visibleRecentApps, key = TvApp::id) { app ->
-                            Box(Modifier.width(if (largeTiles) 164.dp else 124.dp)) {
-                                AppTile(app, app.label, accent) { launch(app) }
+                }
+            }
+            if (layoutOpen) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        HomeAction(if (largeTiles) "Tile size: Large" else "Tile size: Compact", accent, toggleTileSize)
+                        HomeAction(if (showContinue) "Continue row: On" else "Continue row: Off", accent, toggleContinue)
+                        HomeAction("App visibility", accent) {
+                            editing = false
+                            layoutOpen = false
+                            managingVisibility = true
+                        }
+                        HomeAction("Done", accent) { layoutOpen = false }
+                    }
+                }
+            }
+            if (showContinue && !managingVisibility && visibleRecentApps.isNotEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            "Continue",
+                            color = Color.White,
+                            fontFamily = font,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 23.sp,
+                        )
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 5.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            items(visibleRecentApps, key = TvApp::id) { app ->
+                                Box(Modifier.width(if (largeTiles) 164.dp else 124.dp)) {
+                                    AppTile(app, app.label, accent) { launch(app) }
+                                }
                             }
                         }
                     }
                 }
             }
-        }
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text(
-                    when {
-                        managingVisibility -> "App visibility"
-                        editing -> "Choose favorites"
-                        dock.isEmpty() || showAll -> "All apps"
-                        else -> "Favorites"
-                    },
-                    modifier = Modifier.weight(1f),
-                    color = Color.White,
-                    fontFamily = font,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 23.sp,
-                )
-                if (!editing && !managingVisibility && dock.isNotEmpty()) {
-                    HomeAction(if (showAll) "Favorites" else "All apps", accent) {
-                        showAll = !showAll
-                    }
-                }
-                if (managingVisibility) {
-                    HomeAction("Done", accent) { managingVisibility = false }
-                } else if (availableApps.isNotEmpty()) {
-                    HomeAction(if (editing) "Done" else "Edit favorites", accent) {
-                        editing = !editing
-                    }
-                }
-            }
-        }
-        if (visibleApps.isEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                Text(
-                    if (appsLoaded) "No TV apps available" else "Loading apps…",
-                    color = Color.White,
-                    fontFamily = font,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        when {
+                            managingVisibility -> "App visibility"
+                            editing -> "Choose favorites"
+                            dock.isEmpty() || showAll -> "All apps"
+                            else -> "Favorites"
+                        },
+                        modifier = Modifier.weight(1f),
+                        color = Color.White,
+                        fontFamily = font,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 23.sp,
+                    )
+                    if (!editing && !managingVisibility && dock.isNotEmpty()) {
+                        HomeAction(if (showAll) "Favorites" else "All apps", accent) {
+                            showAll = !showAll
+                        }
+                    }
+                    if (managingVisibility) {
+                        HomeAction("Done", accent) { managingVisibility = false }
+                    } else if (availableApps.isNotEmpty()) {
+                        HomeAction(if (editing) "Done" else "Edit favorites", accent) {
+                            editing = !editing
+                        }
+                    }
+                }
             }
-        }
-        items(visibleApps, key = TvApp::id) { app ->
-            val label = when {
-                managingVisibility && app.id in hiddenApps -> "Show ${app.label}"
-                managingVisibility -> "Hide ${app.label}"
-                editing && app.id in favorites -> "Unpin ${app.label}"
-                editing -> "Pin ${app.label}"
-                else -> app.label
+            if (visibleApps.isEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Text(
+                        if (appsLoaded) "No TV apps available" else "Loading apps…",
+                        color = Color.White,
+                        fontFamily = font,
+                    )
+                }
             }
-            AppTile(app, label, accent) {
-                when {
-                    managingVisibility -> toggleHidden(app)
-                    editing -> toggleFavorite(app)
-                    else -> launch(app)
+            items(visibleApps, key = TvApp::id) { app ->
+                val label = when {
+                    managingVisibility && app.id in hiddenApps -> "Show ${app.label}"
+                    managingVisibility -> "Hide ${app.label}"
+                    editing && app.id in favorites -> "Unpin ${app.label}"
+                    editing -> "Pin ${app.label}"
+                    else -> app.label
+                }
+                AppTile(app, label, accent) {
+                    when {
+                        managingVisibility -> toggleHidden(app)
+                        editing -> toggleFavorite(app)
+                        else -> launch(app)
+                    }
                 }
             }
         }

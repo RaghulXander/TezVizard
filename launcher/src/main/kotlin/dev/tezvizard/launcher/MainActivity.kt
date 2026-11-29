@@ -10,7 +10,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.lifecycleScope
 import androidx.tv.material3.Button
 import androidx.tv.material3.ExperimentalTvMaterial3Api
@@ -33,6 +36,7 @@ internal data class TvApp(val component: ComponentName, val label: String) {
 @OptIn(ExperimentalTvMaterial3Api::class)
 class MainActivity : ComponentActivity() {
     private val preferences by lazy { getSharedPreferences("launcher", MODE_PRIVATE) }
+    private val wallpaperStore by lazy { WallpaperStore(this) }
     private var apps by mutableStateOf(emptyList<TvApp>())
     private var appsLoaded by mutableStateOf(false)
     private var refreshJob: Job? = null
@@ -41,6 +45,7 @@ class MainActivity : ComponentActivity() {
     private var recentAppIds by mutableStateOf(emptyList<String>())
     private var showContinue by mutableStateOf(true)
     private var largeTiles by mutableStateOf(false)
+    private var wallpaperRevision by mutableStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -51,7 +56,36 @@ class MainActivity : ComponentActivity() {
         largeTiles = preferences.getBoolean("large_tiles", false)
         val store = PersonalizationStore(this)
         setContent {
+            var wallpaperOpen by rememberSaveable { mutableStateOf(false) }
+            var wallpaperAddress by rememberSaveable {
+                mutableStateOf(preferences.getString("wallpaper_service", "").orEmpty())
+            }
+            val wallpaper by produceState<ImageBitmap?>(null, wallpaperRevision) {
+                value = withContext(Dispatchers.IO) { wallpaperStore.read() }
+            }
             MaterialTheme {
+                if (wallpaperOpen) {
+                    WallpaperScreen(
+                        initialAddress = wallpaperAddress,
+                        hasWallpaper = wallpaper != null,
+                        onAddress = {
+                            wallpaperAddress = it
+                            preferences.edit().putString("wallpaper_service", it).apply()
+                        },
+                        save = { bytes ->
+                            withContext(Dispatchers.IO) { wallpaperStore.replace(bytes) }
+                            wallpaperRevision++
+                        },
+                        remove = {
+                            lifecycleScope.launch {
+                                withContext(Dispatchers.IO) { wallpaperStore.remove() }
+                                wallpaperRevision++
+                            }
+                        },
+                        close = { wallpaperOpen = false },
+                    )
+                    return@MaterialTheme
+                }
                 PersonalizationScreen(
                     title = "TezVizard TV",
                     store = store,
@@ -59,6 +93,8 @@ class MainActivity : ComponentActivity() {
                         TvHome(
                             name = name,
                             accent = accent,
+                            wallpaper = wallpaper,
+                            openWallpaper = { wallpaperOpen = true },
                             apps = apps,
                             appsLoaded = appsLoaded,
                             favorites = favorites,
