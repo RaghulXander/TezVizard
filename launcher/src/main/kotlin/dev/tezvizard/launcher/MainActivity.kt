@@ -1,8 +1,11 @@
 package dev.tezvizard.launcher
 
 import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Toast
@@ -14,6 +17,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.tv.material3.Button
 import androidx.tv.material3.ExperimentalTvMaterial3Api
@@ -30,7 +34,7 @@ import org.json.JSONArray
 import org.json.JSONException
 
 internal data class TvApp(val component: ComponentName, val label: String) {
-    val id: String get() = component.flattenToString()
+    val id: String get() = component.packageName
 }
 
 @OptIn(ExperimentalTvMaterial3Api::class)
@@ -46,11 +50,16 @@ class MainActivity : ComponentActivity() {
     private var showContinue by mutableStateOf(true)
     private var largeTiles by mutableStateOf(false)
     private var wallpaperRevision by mutableStateOf(0)
+    private val appChanges = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            refreshApps()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        favorites = preferences.getStringSet("favorites", emptySet()).orEmpty().toSet()
-        hiddenApps = preferences.getStringSet("hidden_apps", emptySet()).orEmpty().toSet()
+        favorites = readAppIds("favorites")
+        hiddenApps = readAppIds("hidden_apps")
         recentAppIds = readRecentApps()
         showContinue = preferences.getBoolean("show_continue", true)
         largeTiles = preferences.getBoolean("large_tiles", false)
@@ -131,6 +140,22 @@ class MainActivity : ComponentActivity() {
         refreshApps()
     }
 
+    override fun onStart() {
+        super.onStart()
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addAction(Intent.ACTION_PACKAGE_CHANGED)
+            addDataScheme("package")
+        }
+        ContextCompat.registerReceiver(this, appChanges, filter, ContextCompat.RECEIVER_EXPORTED)
+    }
+
+    override fun onStop() {
+        unregisterReceiver(appChanges)
+        super.onStop()
+    }
+
     private fun refreshApps() {
         refreshJob?.cancel()
         refreshJob = lifecycleScope.launch {
@@ -144,13 +169,13 @@ class MainActivity : ComponentActivity() {
         val tvApps = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER)
         return packageManager.queryIntentActivities(tvApps, 0)
             .filter { it.activityInfo.packageName != packageName && it.activityInfo.exported }
+            .distinctBy { it.activityInfo.packageName }
             .map {
                 TvApp(
                     ComponentName(it.activityInfo.packageName, it.activityInfo.name),
                     it.loadLabel(packageManager).toString(),
                 )
             }
-            .distinctBy(TvApp::component)
             .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER, TvApp::label))
     }
 
@@ -172,15 +197,21 @@ class MainActivity : ComponentActivity() {
 
     private fun readRecentApps(): List<String> {
         val saved = preferences.getString("recent_apps", null)
-            ?: return listOfNotNull(preferences.getString("last_app", null))
+            ?: return listOfNotNull(preferences.getString("last_app", null)?.let(::packageId))
         return try {
             val entries = JSONArray(saved)
-            (0 until entries.length()).mapNotNull { entries.optString(it).takeIf(String::isNotBlank) }
-                .distinct().take(6)
+            (0 until entries.length()).map { packageId(entries.optString(it)) }
+                .filter(String::isNotBlank).distinct().take(6)
         } catch (_: JSONException) {
             emptyList()
         }
     }
+
+    private fun readAppIds(key: String): Set<String> =
+        preferences.getStringSet(key, emptySet()).orEmpty().map(::packageId).toSet()
+
+    // Earlier launcher builds stored package/activity. Keep those preferences at package level.
+    private fun packageId(value: String): String = value.substringBefore('/')
 
     private fun openSettings() {
         try {

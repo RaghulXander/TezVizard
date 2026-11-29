@@ -1,15 +1,13 @@
 # TezVizard
 
+![TezVizard. A cleaner Android TV home, illustrated with a TV and phone.](docs/assets/tezvizard-social-preview.jpg)
+
 An ad-free Home app, a phone companion, and read-only ADB diagnostics for
 Android TV and Google TV. Built first for the Xiaomi Mi TV 4X 50-inch.
 
 [APK downloads](https://github.com/RaghulXander/TezVizard/releases) ·
 [Installation and Home recovery](docs/launcher.md) ·
 [Contribute](CONTRIBUTING.md)
-
-![TezVizard TV showing a greeting, app artwork, and a shortcut to a recent app](docs/screenshots/tv-home.png)
-
-*Earlier TV preview captured on the Mi TV 4X. The display name was anonymized in the image.*
 
 ## Download and try
 
@@ -40,6 +38,12 @@ Check apps, remote navigation, Settings, and HDMI inputs before switching
 Home. Some OEM firmware prioritizes its own launcher, including the
 tested Mi TV 4X build. See [the Home and recovery guide](docs/launcher.md)
 before making package or default-Home changes.
+
+## Launcher preview
+
+![TezVizard TV showing a greeting, app artwork, and a shortcut to a recent app](docs/screenshots/tv-home.png)
+
+*Earlier TV preview captured on the Mi TV 4X. The display name was anonymized in the image.*
 
 ## Device coverage
 

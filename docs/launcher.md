@@ -7,7 +7,8 @@ one lets that app restore its own session. Streaming services manage
 their episode history and playback position. **Home layout** controls
 tile size and whether the Continue row is visible. Its **App visibility**
 option hides apps from both the grid and Continue row. Open the same menu
-to show them again.
+to show them again. Newly installed TV apps appear in **All apps**. Use
+**Edit favorites** to add one to the Favorites view.
 
 Build the APK with `./gradlew :launcher:assembleDebug`. Use the TV's exact
 ADB serial in place of `TV_SERIAL`.
