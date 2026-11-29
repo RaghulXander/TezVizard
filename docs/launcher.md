@@ -62,5 +62,8 @@ default Home handling.
 
 **Settings** opens system settings and **Wi-Fi** opens the network page
 on firmware supporting Android's Wi-Fi settings action.
-**Memory** reports available and total device memory. **Clear TezVizard
-thumbnails** releases the launcher's cached artwork.
+**Memory** shows available RAM, clears TezVizard thumbnails or launcher
+recents, and links to Android’s Apps screen for manually stopping an app.
+Clearing launcher recents only removes the launcher’s list. **Low-memory
+mode** uses smaller app icons and pauses wallpaper and video artwork while
+keeping app shortcuts and Continue titles available.

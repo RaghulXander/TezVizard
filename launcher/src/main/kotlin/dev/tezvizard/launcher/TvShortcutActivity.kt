@@ -2,6 +2,7 @@ package dev.tezvizard.launcher
 
 import android.app.Activity
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
@@ -68,16 +69,16 @@ class TvShortcutActivity : Activity() {
         }
         finish()
     }
+}
 
-    @Suppress("DEPRECATION")
-    private fun openSettingsPage(action: String): Boolean {
-        val intent = Intent(action)
-        val pages = packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
-            .map { it.activityInfo }
-            .filter { it.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM != 0 && !it.name.contains("Stub") }
-        val page = pages.firstOrNull { it.packageName == "com.android.tv.settings" } ?: pages.firstOrNull() ?: return false
-        return runCatching {
-            startActivity(intent.setComponent(ComponentName(page.packageName, page.name)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }.isSuccess
-    }
+@Suppress("DEPRECATION")
+internal fun Context.openSettingsPage(action: String): Boolean {
+    val intent = Intent(action)
+    val pages = packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+        .map { it.activityInfo }
+        .filter { it.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM != 0 && !it.name.contains("Stub") }
+    val page = pages.firstOrNull { it.packageName == "com.android.tv.settings" } ?: pages.firstOrNull() ?: return false
+    return runCatching {
+        startActivity(intent.setComponent(ComponentName(page.packageName, page.name)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }.isSuccess
 }

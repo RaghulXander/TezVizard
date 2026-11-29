@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.net.Uri
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -62,6 +63,7 @@ class MainActivity : ComponentActivity() {
     }
     private var tvColor by mutableStateOf(TvColor.OCEAN)
     private var lightTheme by mutableStateOf(false)
+    private var lowMemoryMode by mutableStateOf(false)
     private var onlineArt by mutableStateOf(false)
     private var showContinue by mutableStateOf(true)
     private var largeTiles by mutableStateOf(false)
@@ -86,6 +88,7 @@ class MainActivity : ComponentActivity() {
         showWatchVideos = preferences.getBoolean("show_watch_videos", false)
         tvColor = TvColor.entries.firstOrNull { it.name == preferences.getString("tv_color", null) } ?: TvColor.OCEAN
         lightTheme = preferences.getBoolean("light_theme", false)
+        lowMemoryMode = preferences.getBoolean("low_memory_mode", false)
         onlineArt = preferences.getBoolean("online_watch_art", false)
         showContinue = preferences.getBoolean("show_continue", true)
         largeTiles = preferences.getBoolean("large_tiles", false)
@@ -96,8 +99,10 @@ class MainActivity : ComponentActivity() {
                 mutableStateOf(preferences.getString("wallpaper_service", "").orEmpty())
             }
             var wallpaper by remember { mutableStateOf<ImageBitmap?>(null) }
-            LaunchedEffect(wallpaperRevision) {
-                wallpaper = withContext(Dispatchers.IO) { wallpaperStore.read() }
+            LaunchedEffect(wallpaperRevision, lowMemoryMode, wallpaperOpen) {
+                wallpaper = if (!lowMemoryMode || wallpaperOpen) {
+                    withContext(Dispatchers.IO) { wallpaperStore.read() }
+                } else null
             }
             val palette = tvColor.palette(lightTheme)
             MaterialTheme {
@@ -138,13 +143,18 @@ class MainActivity : ComponentActivity() {
                         TvHome(
                             name = name,
                             accent = accent,
-                            wallpaper = wallpaper,
+                            wallpaper = wallpaper.takeUnless { lowMemoryMode },
                             openWallpaper = { wallpaperOpen = true },
                             apps = apps,
                             favorites = favorites,
                             hiddenApps = hiddenApps,
                             recentApps = recentAppIds.mapNotNull(apps.associateBy(TvApp::id)::get),
                             showContinue = showContinue,
+                            lowMemoryMode = lowMemoryMode,
+                            toggleLowMemoryMode = ::toggleLowMemoryMode,
+                            clearRecentApps = ::clearRecentApps,
+                            openAppDetails = ::openAppDetails,
+                            openSystemApps = ::openSystemApps,
                             largeTiles = largeTiles,
                             toggleContinue = {
                                 showContinue = !showContinue
@@ -294,6 +304,32 @@ class MainActivity : ComponentActivity() {
 
     // Earlier launcher builds stored package/activity. Keep those preferences at package level.
     private fun packageId(value: String): String = value.substringBefore('/')
+
+    private fun toggleLowMemoryMode() {
+        lowMemoryMode = !lowMemoryMode
+        preferences.edit().putBoolean("low_memory_mode", lowMemoryMode).apply()
+        if (lowMemoryMode) clearTvThumbnailCache()
+    }
+
+    private fun clearRecentApps() {
+        recentAppIds = emptyList()
+        preferences.edit().putString("recent_apps", "[]").remove("last_app").apply()
+    }
+
+    private fun openSystemApps() {
+        if (!openSettingsPage(Settings.ACTION_APPLICATION_SETTINGS)) {
+            Toast.makeText(this, "Choose Apps in TV settings.", Toast.LENGTH_SHORT).show()
+            openSettings()
+        }
+    }
+
+    private fun openAppDetails(app: TvApp) {
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", app.id, null))
+        if (runCatching { startActivity(intent) }.isFailure) {
+            Toast.makeText(this, "Choose Apps in TV settings.", Toast.LENGTH_SHORT).show()
+            openSettings()
+        }
+    }
 
     private fun clearContinue(id: String) {
         clearedVideos = (clearedVideos + watchVideos.filter { it.packageName == id }.map { it.historyKey })

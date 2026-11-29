@@ -1,37 +1,36 @@
 # TezVizard
 
+<img src="docs/assets/tezvizard-tv-logo.svg" alt="TezVizard TV logo" width="72"> <img src="docs/assets/tezvizard-remote-logo.svg" alt="TezVizard Remote logo" width="72">
+
 ![TezVizard. A cleaner Android TV home, illustrated with a TV and phone.](docs/assets/tezvizard-social-preview.jpg)
 
 An ad-free Home app, a phone companion, and read-only ADB diagnostics for
 Android TV and Google TV. Built first for the Xiaomi Mi TV 4X 50-inch.
 
+**Platform support:** The TV launcher and phone remote are available on
+Android 8.0 and later. An iOS companion is planned for a future release.
+
 [APK downloads](https://github.com/RaghulXander/TezVizard/releases) ·
+[Feature gallery](#feature-gallery) ·
+[Full feature list](features.md) ·
 [Installation and Home recovery](docs/launcher.md) ·
 [Contribute](CONTRIBUTING.md)
 
 ## Download and try
 
-The first signed preview will appear under
-[GitHub Releases](https://github.com/RaghulXander/TezVizard/releases)
-after the maintainer publishes it. Download the APK under **Assets**.
+Download the launcher and phone remote APKs under **Assets** in the
+[v0.1.0 preview release](https://github.com/RaghulXander/TezVizard/releases/tag/v0.1.0).
 
 | APK | Install on | Features |
 | --- | --- | --- |
-| `tezvizard-launcher.apk` | Android TV or Google TV, Android 8.0+ | D-pad app grid with installed logos, favorites, app hiding, six recent app shortcuts, name, accent, fonts, and tile size |
-| `tezvizard-remote.apk` | Android phone, Android 8.0+ | Full-screen remote, nearby Wi-Fi TV selection, Bluetooth HID on compatible devices, and light and dark themes |
-
-The launcher uses the network only when you start Google Photos setup.
-**Continue** reopens apps and lets each service restore its own playback.
-The phone app discovers TVs on the same network and can control one TV
-after PIN pairing. See [phone remote setup](docs/remote.md). Wake from
-deep standby is still planned. Optional Google Photos
-wallpaper delivery uses the [self-hosted service](wallpaper-service/README.md).
+| `TezVizard-launcher-v0.1.0.apk` | Android TV or Google TV, Android 8.0+ | D-pad app grid, favorites, app hiding, recent app shortcuts, and personalization |
+| `TezVizard-remote-v0.1.0.apk` | Android phone, Android 8.0+ | Full-screen remote, nearby Wi-Fi TV selection, Bluetooth HID on compatible devices, and light and dark themes |
 
 On a computer with Android Platform-Tools, install the launcher as a
 regular app first. Set `TV_SERIAL` to the entry from `adb devices`.
 
 ```bash
-adb -s "$TV_SERIAL" install tezvizard-launcher.apk
+adb -s "$TV_SERIAL" install TezVizard-launcher-v0.1.0.apk
 adb -s "$TV_SERIAL" shell am start -n dev.tezvizard.launcher/.MainActivity
 ```
 
@@ -40,17 +39,70 @@ Home. Some OEM firmware prioritizes its own launcher, including the
 tested Mi TV 4X build. See [the Home and recovery guide](docs/launcher.md)
 before making package or default-Home changes.
 
-## Screenshots
+## Permissions and privacy
 
-### TV app library
+The TV launcher and phone remote work together over your local Wi-Fi after
+PIN pairing. Weather, online artwork, and Google Photos setup can contact
+external services when enabled. Google Photos wallpapers use the optional
+[self-hosted service](wallpaper-service/README.md).
 
-![TezVizard TV on a Mi TV 4X, showing the All apps grid and the Favorites and Continue tabs](docs/screenshots/tv-apps.png)
+| Optional Android access | Feature |
+| --- | --- |
+| TV listings | Show Continue titles that participating streaming apps publish to Android TV's Watch Next feed. |
+| Accessibility on TV | Redirect Home on supported firmware if Android keeps choosing the stock launcher. |
+| Nearby devices on phone | Pair over Bluetooth on compatible devices. |
+| Microphone on phone | Send voice input when you use the Assistant control. |
 
-### Phone remote
+TezVizard requests neither Usage Access nor Modify System Settings. Recent
+app shortcuts come from launches within TezVizard, and the Settings and
+Wi-Fi buttons open Android's own screens. Neither app includes an analytics
+SDK. [Phone remote setup](docs/remote.md)
 
-<img src="docs/screenshots/phone-remote.png" alt="TezVizard Remote connected over Wi-Fi, showing the directional pad, volume meter, app shortcuts, and playback controls" width="320">
+## Feature gallery
 
-Captured on physical devices with personal display names removed.
+### TV Launcher
+
+#### App library, Favorites, and Continue
+
+![TezVizard on a Mi TV 4X with an app grid, Favorites and Continue tabs, and shortcuts to Settings, Wi-Fi, and Home setup](docs/screenshots/tv-apps.png)
+
+Browse installed apps with the TV remote, pin and reorder favorites, or
+hide apps you rarely use. Continue brings together recent app launches and
+titles from streaming apps that publish to Android TV's Watch Next feed.
+Home also supports a personalized greeting, clock, optional weather,
+selectable accents, and wallpaper.
+
+#### Memory and performance
+
+![Available RAM, low-memory mode, and launcher recents controls](docs/screenshots/tv-memory.png)
+
+Check available RAM, enable low-memory mode to reduce artwork and icon
+overhead, and clear TezVizard's thumbnail cache or recent-app list.
+
+[TV setup and Home recovery](docs/launcher.md)
+
+### Phone Remote
+
+#### Main remote screen
+
+<img src="./docs/screenshots/phone-remote.png" alt="Main TezVizard phone remote showing Wi-Fi connection, directional pad, volume, mute, app shortcuts, and playback controls" width="320">
+
+Control navigation, playback, volume, and mute. Open streaming apps from
+the shortcut row.
+
+Pair on local Wi-Fi with a PIN, enter the TV's IP manually, or use
+Bluetooth HID on compatible devices. The phone app supports light and
+dark themes. [Phone remote setup](docs/remote.md)
+
+#### Remote layout editor
+
+<img src="./docs/screenshots/phone-customize.png" alt="TezVizard Remote editor showing Controls and Apps tabs with tiles you can add, remove, and rearrange" width="320">
+
+Rearrange controls and app shortcuts. Add TV Settings, Wi-Fi, TezVizard
+Home, or Stock Home.
+
+Captured on physical devices with personal display names removed. The
+screenshots show development builds and may include changes after v0.1.0.
 
 ## Device coverage
 

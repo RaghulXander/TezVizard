@@ -89,6 +89,11 @@ internal fun TvHome(
     hiddenApps: Set<String>,
     recentApps: List<TvApp>,
     showContinue: Boolean,
+    lowMemoryMode: Boolean,
+    toggleLowMemoryMode: () -> Unit,
+    clearRecentApps: () -> Unit,
+    openAppDetails: (TvApp) -> Unit,
+    openSystemApps: () -> Unit,
     largeTiles: Boolean,
     toggleContinue: () -> Unit,
     toggleTileSize: () -> Unit,
@@ -140,7 +145,11 @@ internal fun TvHome(
         }
     }
 
-    if (memoryOpen) TvMemoryDialog(accent) { memoryOpen = false }
+    if (memoryOpen) {
+        TvMemoryDialog(accent, lowMemoryMode, toggleLowMemoryMode, recentApps, clearRecentApps, openAppDetails, openSystemApps) {
+            memoryOpen = false
+        }
+    }
 
     if (manageOpen) {
         ManageTvApps(apps, favorites, hiddenApps, accent, toggleFavorite, toggleHidden, moveFavorite, pinAll) {
@@ -254,7 +263,11 @@ internal fun TvHome(
                             HomeAction("Color: ${tvColor.label}", accent, cycleTvColor)
                             HomeAction(if (showWatchVideos) "Continue videos: On" else "Continue videos: Off", accent, toggleWatchVideos)
                             if (showWatchVideos) HomeAction(
-                                if (onlineArt) "Online thumbnails: On" else "Online thumbnails: Off", accent, toggleOnlineArt,
+                                when {
+                                    lowMemoryMode -> "Online thumbnails: Paused"
+                                    onlineArt -> "Online thumbnails: On"
+                                    else -> "Online thumbnails: Off"
+                                }, accent, enabled = !lowMemoryMode, onClick = toggleOnlineArt,
                             )
                             if (showWatchVideos && videosByApp.isEmpty()) {
                                 Text("No in-progress videos shared by TV apps", color = palette.secondary, fontFamily = font)
@@ -278,7 +291,7 @@ internal fun TvHome(
                             ) {
                                 items(visibleRecentApps, key = TvApp::id) { app ->
                                     Box(Modifier.width(if (largeTiles) 164.dp else 124.dp)) {
-                                        AppTile(app, app.label, accent) { resumeApp(app) }
+                                        AppTile(app, app.label, accent, lowMemoryMode) { resumeApp(app) }
                                     }
                                 }
                             }
@@ -289,7 +302,7 @@ internal fun TvHome(
                     for ((packageName, videos) in videosByApp) {
                         val app = availableApps.firstOrNull { it.id == packageName } ?: continue
                         item(key = "watch-${app.id}") {
-                            WatchVideoRow(app.label, videos, accent, onlineArt, resumeVideo) { clearContinue(app.id) }
+                            WatchVideoRow(app.label, videos, accent, onlineArt, lowMemoryMode, resumeVideo) { clearContinue(app.id) }
                         }
                     }
                 }
@@ -316,7 +329,7 @@ internal fun TvHome(
                             row.forEach { app ->
                                 key(app.id) {
                                     Box(Modifier.weight(1f)) {
-                                        AppTile(app, app.label, accent) { launch(app) }
+                                        AppTile(app, app.label, accent, lowMemoryMode) { launch(app) }
                                     }
                                 }
                             }
@@ -500,16 +513,17 @@ private data class AppArtwork(val bitmap: ImageBitmap, val banner: Boolean)
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun AppTile(app: TvApp, label: String, accent: Color, onClick: () -> Unit) {
+private fun AppTile(app: TvApp, label: String, accent: Color, lowMemoryMode: Boolean, onClick: () -> Unit) {
     val palette = LocalTvPalette.current
     val packageManager = LocalContext.current.packageManager
-    var artwork by remember(app.component, packageManager) { mutableStateOf<AppArtwork?>(null) }
-    LaunchedEffect(app.component, packageManager) {
+    var artwork by remember(app.component, packageManager, lowMemoryMode) { mutableStateOf<AppArtwork?>(null) }
+    LaunchedEffect(app.component, packageManager, lowMemoryMode) {
         artwork = withContext(Dispatchers.IO) {
             try {
-                val banner = packageManager.getActivityBanner(app.component)
+                val banner = if (lowMemoryMode) null else packageManager.getActivityBanner(app.component)
                 if (banner == null) {
-                    AppArtwork(packageManager.getActivityIcon(app.component).render(96, 96), false)
+                    val iconSize = if (lowMemoryMode) 56 else 96
+                    AppArtwork(packageManager.getActivityIcon(app.component).render(iconSize, iconSize), false)
                 } else {
                     AppArtwork(banner.render(256, 144), true)
                 }

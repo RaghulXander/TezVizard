@@ -218,6 +218,7 @@ private fun DirectionPad(diameter: Dp, ready: Boolean, send: (Int) -> Unit) {
 private fun VolumeKeys(ready: Boolean, volume: TvVolume?, send: (Int) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(24.dp)
+    val controlHeight = 64.dp
     var mutePresses by remember { mutableIntStateOf(0) }
     var muteRequested by remember { mutableStateOf(false) }
     LaunchedEffect(mutePresses, ready, volume) {
@@ -228,10 +229,11 @@ private fun VolumeKeys(ready: Boolean, volume: TvVolume?, send: (Int) -> Unit) {
         }
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.weight(2f).clip(shape).background(colors.surfaceVariant)
+        Row(Modifier.weight(2f).height(controlHeight).clip(shape).background(colors.surfaceVariant)
             .border(1.dp, colors.outlineVariant, shape),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Key(RemoteGlyph.Minus, "Volume down", KeyEvent.KEYCODE_VOLUME_DOWN, ready, send, bare = true)
+            Key(RemoteGlyph.Minus, "Volume down", KeyEvent.KEYCODE_VOLUME_DOWN, ready, send,
+                Modifier.width(48.dp).height(controlHeight), bare = true)
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 val label = when {
@@ -250,12 +252,13 @@ private fun VolumeKeys(ready: Boolean, volume: TvVolume?, send: (Int) -> Unit) {
                     )
                 }
             }
-            Key(RemoteGlyph.Plus, "Volume up", KeyEvent.KEYCODE_VOLUME_UP, ready, send, bare = true)
+            Key(RemoteGlyph.Plus, "Volume up", KeyEvent.KEYCODE_VOLUME_UP, ready, send,
+                Modifier.width(48.dp).height(controlHeight), bare = true)
         }
         Key(
             RemoteGlyph.Mute, if (volume?.muted == true) "Unmute" else "Mute", KeyEvent.KEYCODE_VOLUME_MUTE,
             ready, { code -> mutePresses++; send(code) },
-            Modifier.weight(1f).height(48.dp).semantics {
+            Modifier.weight(1f).height(controlHeight).semantics {
                 stateDescription = when (volume?.muted) {
                     true -> "Muted"
                     false -> "Sound on"
@@ -265,6 +268,7 @@ private fun VolumeKeys(ready: Boolean, volume: TvVolume?, send: (Int) -> Unit) {
             tint = if (volume?.muted == true) colors.onErrorContainer else colors.onSurface,
             active = volume?.muted == true,
             caption = volume?.muted == true,
+            shape = shape,
         )
     }
 }

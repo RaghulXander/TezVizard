@@ -43,7 +43,7 @@ internal fun clearTvThumbnailCache() = posters.evictAll()
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 internal fun WatchVideoRow(
-    app: String, videos: List<WatchNextVideo>, accent: Color, onlineArt: Boolean,
+    app: String, videos: List<WatchNextVideo>, accent: Color, onlineArt: Boolean, lowMemoryMode: Boolean,
     resume: (WatchNextVideo) -> Unit,
     clear: () -> Unit,
 ) {
@@ -66,7 +66,7 @@ internal fun WatchVideoRow(
                         colors = ButtonDefaults.colors(containerColor = palette.card, contentColor = palette.ink,
                             focusedContainerColor = accent, focusedContentColor = Color(0xFF102631))) {
                         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                            VideoArtwork(video, onlineArt, app)
+                            if (!lowMemoryMode) VideoArtwork(video, onlineArt, app)
                             Box(Modifier.height(42.dp)) {
                                 Text(video.title, fontFamily = font, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }

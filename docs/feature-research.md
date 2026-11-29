@@ -13,5 +13,28 @@ apps can increase relaunch costs, and small before/after memory differences
 can be normal. Compare the same TV in the same foreground app and idle
 conditions, using available RAM and swap as context. [Android process lifecycle](https://developer.android.com/guide/components/activities/process-lifecycle)
 
-Good next contributions include favorite reordering, a non-destructive
-launcher timing test, and TV input shortcuts verified on each build.
+## Product direction
+
+Lightweight app grids already exist, and TV launchers such as Accueil and
+LtvLauncher offer their own organization and personalization. TezVizard's
+focus is the combination of an ad-free TV home and a paired phone remote.
+Keep the normal flow simple on a 2 GB TV, offer controls for optional
+artwork, and give users a clear way back to stock Home.
+[Accueil](https://github.com/sway-agency/tv) ·
+[LtvLauncher](https://github.com/leanbitlab-org/LtvLauncher)
+
+1. Improve setup recovery. Explain Android's Home choice, reconnect a
+   previously paired remote, and show where the user can fix a failed
+   connection. Verify these flows by firmware.
+2. Measure Home behavior on the Mi TV 4X. Record cold launch to usable
+   navigation, warm Home return, and idle RAM with optional artwork off
+   and on under repeatable conditions.
+3. Make device reports actionable. Ask contributors for model, firmware,
+   APK version, and reproduction steps through GitHub Issues. Keep personal
+   and network details out of reports.
+
+Use GitHub's per-APK download counts for the preview and Play Console
+acquisitions if the app ships on Google Play. GitHub counts downloads,
+including repeats. No in-app tracking is required for these metrics.
+[GitHub release assets](https://docs.github.com/en/rest/releases/assets) ·
+[Play Console statistics](https://support.google.com/googleplay/android-developer/answer/139628)
