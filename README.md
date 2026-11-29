@@ -53,6 +53,8 @@ capture toolkit can inventory any authorized Android TV with ADB access.
 | [Xiaomi Mi TV 4A (MiTV-MOOQ1)](profiles/xiaomi-mitv-4a/) | Starter profile and reference. Hardware contributor needed. |
 | [TCL 55-inch G10 (2023, US)](profiles/tcl-g10/) | Starter profile and reference. Hardware contributor needed. |
 | [OnePlus TV D00 (Dubai)](profiles/oneplus-tv-d00/) | Starter profile and reference. Hardware contributor needed. |
+| [Lumio Vision 7](profiles/lumio-vision-7/) | Starter profile with a community build reference and Home, tuner, and casting notes. |
+| [Lumio Vision 7 II](profiles/lumio-vision-7-ii/) and [Vision 9](profiles/lumio-vision-9/) | Starter profiles. Hardware contributors needed. |
 
 ## ADB diagnostics
 
