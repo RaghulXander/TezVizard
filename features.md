@@ -54,10 +54,12 @@ An iOS companion is planned.
   packages, and save firmware and package state locally.
 - Report available RAM and swap, then compare two saved reports. Use the
   device profiles to review package roles and documented recovery steps.
-- Use shell or PowerShell entry points on your computer. Automated bulk
-  package changes and restore are planned.
+- Preview installed cleanup candidates, disable selected packages marked
+  safe on matching firmware, and restore their original state from a local
+  recovery file. The first tested profile covers four optional apps on the
+  Xiaomi Mi TV 4X.
 
-[ADB commands](README.md#adb-diagnostics) ·
+[ADB commands](README.md#adb-diagnostics) · [Debloat guide](docs/debloat.md) ·
 [Device profiles](docs/profiles.md)
 
 ## Setup and support limits

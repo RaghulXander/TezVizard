@@ -9,3 +9,4 @@ local.properties
 *.jks
 *.keystore
 *.hprof
+*.tezvizard-recovery.json

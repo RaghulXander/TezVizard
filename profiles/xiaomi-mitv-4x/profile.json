@@ -220,25 +220,25 @@
     },
     {
       "name": "com.google.android.music",
-      "risk": "caution",
+      "risk": "safe",
       "reason": "Google Play Music app present in the device capture.",
       "breaks": "The Play Music app and its launcher entry are unavailable."
     },
     {
       "name": "com.google.android.videos",
-      "risk": "caution",
+      "risk": "safe",
       "reason": "Google Play Movies app present in the device capture.",
       "breaks": "The app and access to purchases through it are unavailable."
     },
     {
       "name": "com.google.android.play.games",
-      "risk": "caution",
+      "risk": "safe",
       "reason": "Google Play Games app present in the device capture.",
       "breaks": "The Play Games app and some game integrations may be unavailable."
     },
     {
       "name": "com.analiti.fastest.android",
-      "risk": "caution",
+      "risk": "safe",
       "reason": "Analiti network diagnostics app installed on the TV.",
       "breaks": "Analiti speed tests and network diagnostics are unavailable."
     }

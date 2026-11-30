@@ -4,7 +4,7 @@
 
 ![TezVizard. A cleaner Android TV home, illustrated with a TV and phone.](docs/assets/tezvizard-social-preview.jpg)
 
-An ad-free Home app, a phone companion, and read-only ADB diagnostics for
+An ad-free Home app, a phone companion, and ADB cleanup and diagnostics for
 Android TV and Google TV. Built first for the Xiaomi Mi TV 4X 50-inch.
 
 **Platform support:** The TV launcher and phone remote are available on
@@ -12,6 +12,8 @@ Android 8.0 and later. An iOS companion is planned for a future release.
 
 [APK downloads](https://github.com/RaghulXander/TezVizard/releases) ·
 [Feature gallery](#feature-gallery) ·
+[Install on TV and phone](docs/install.md) ·
+[Reversible TV debloat](docs/debloat.md) ·
 [Full feature list](features.md) ·
 [Installation and Home recovery](docs/launcher.md) ·
 [Contribute](CONTRIBUTING.md)
@@ -26,18 +28,9 @@ Download the launcher and phone remote APKs under **Assets** in the
 | `TezVizard-launcher-v0.1.0.apk` | Android TV or Google TV, Android 8.0+ | D-pad app grid, favorites, app hiding, recent app shortcuts, and personalization |
 | `TezVizard-remote-v0.1.0.apk` | Android phone, Android 8.0+ | Full-screen remote, nearby Wi-Fi TV selection, Bluetooth HID on compatible devices, and light and dark themes |
 
-On a computer with Android Platform-Tools, install the launcher as a
-regular app first. Set `TV_SERIAL` to the entry from `adb devices`.
-
-```bash
-adb -s "$TV_SERIAL" install TezVizard-launcher-v0.1.0.apk
-adb -s "$TV_SERIAL" shell am start -n dev.tezvizard.launcher/.MainActivity
-```
-
-Check apps, remote navigation, Settings, and HDMI inputs before switching
-Home. Some OEM firmware prioritizes its own launcher, including the
-tested Mi TV 4X build. See [the Home and recovery guide](docs/launcher.md)
-before making package or default-Home changes.
+Follow the [installation guide](docs/install.md) to sideload the launcher
+over ADB or from a USB drive, install the remote on your phone, and pair
+both devices.
 
 ## Permissions and privacy
 
@@ -142,9 +135,9 @@ swap when exposed by the TV. Android already reclaims cached apps as
 needed, so the toolkit measures memory without a bulk process killer.
 [Performance notes and feature research](docs/feature-research.md)
 
-Profiles record firmware-specific package reviews for manual changes.
-The current CLI inventories and reports. Automated disable and restore
-commands are still planned. [Profile format and protected services](docs/profiles.md)
+Use the [debloat guide](docs/debloat.md) to preview the matching firmware
+profile, disable selected packages marked safe, and restore their original
+state from a local recovery file.
 
 ## Build and contribute
 
