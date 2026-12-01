@@ -67,3 +67,16 @@ recents, and links to Android’s Apps screen for manually stopping an app.
 Clearing launcher recents only removes the launcher’s list. **Low-memory
 mode** uses smaller app icons and pauses wallpaper and video artwork while
 keeping app shortcuts and Continue titles available.
+
+TezVizard also enters low-memory mode when it receives a low-memory signal,
+or when a foreground check finds available RAM at or below 100 MiB or
+Android's device threshold, whichever is higher. A later foreground check
+resumes artwork after memory recovers, unless you chose to keep low-memory
+mode on. This releases TezVizard's own artwork without closing running apps.
+
+Use **Home layout → Seasonal style** to customize the splash and welcome
+panel. The default is **Off**. **Automatic** follows the TV's local date
+when the launcher opens or returns to the foreground. It covers Black
+Friday, Christmas, and New Year. Select Pongal, Holi, or Diwali manually
+for your local observance. Presets use local colors and text and are
+paused during low-memory mode.

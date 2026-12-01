@@ -1,8 +1,10 @@
 package dev.tezvizard.launcher
 
 import android.content.ActivityNotFoundException
+import android.app.ActivityManager
 import android.content.BroadcastReceiver
 import android.content.ComponentName
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -39,6 +41,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONException
+import java.time.LocalDate
 
 internal data class TvApp(val component: ComponentName, val label: String) {
     val id: String get() = component.packageName
@@ -65,8 +68,14 @@ class MainActivity : ComponentActivity() {
         if (granted) setWatchVideos(true)
     }
     private var tvColor by mutableStateOf(TvColor.OCEAN)
+    private var season by mutableStateOf(TvSeason.OFF)
+    private var localDate by mutableStateOf(LocalDate.now())
     private var lightTheme by mutableStateOf(false)
     private var lowMemoryMode by mutableStateOf(false)
+    private var memoryPressure by mutableStateOf(false)
+    private var memorySample: Job? = null
+    private var pressureGeneration = 0
+    private val conserveMemory get() = lowMemoryMode || memoryPressure
     private var onlineArt by mutableStateOf(false)
     private var showContinue by mutableStateOf(true)
     private var largeTiles by mutableStateOf(false)
@@ -90,6 +99,7 @@ class MainActivity : ComponentActivity() {
         clearedVideos = preferences.getStringSet("cleared_continue_videos", emptySet()).orEmpty().toSet()
         showWatchVideos = preferences.getBoolean("show_watch_videos", false)
         tvColor = TvColor.entries.firstOrNull { it.name == preferences.getString("tv_color", null) } ?: TvColor.OCEAN
+        season = TvSeason.entries.firstOrNull { it.name == preferences.getString("seasonal_style", null) } ?: TvSeason.OFF
         lightTheme = preferences.getBoolean("light_theme", false)
         lowMemoryMode = preferences.getBoolean("low_memory_mode", false)
         onlineArt = preferences.getBoolean("online_watch_art", false)
@@ -103,17 +113,18 @@ class MainActivity : ComponentActivity() {
                 mutableStateOf(preferences.getString("wallpaper_service", "").orEmpty())
             }
             var wallpaper by remember { mutableStateOf<ImageBitmap?>(null) }
-            val showWallpaper = wallpaperOpen || (appsLoaded && !lowMemoryMode)
+            val showWallpaper = wallpaperOpen || (appsLoaded && !conserveMemory)
             LaunchedEffect(wallpaperRevision, showWallpaper) {
                 wallpaper = if (showWallpaper) {
                     withContext(Dispatchers.IO) { wallpaperStore.read() }
                 } else null
             }
             val palette = tvColor.palette(lightTheme)
+            val activeSeason = if (conserveMemory) TvSeason.OFF else season.resolve(localDate)
             MaterialTheme {
                 CompositionLocalProvider(LocalTvPalette provides palette) {
                 if (!appsLoaded) {
-                    LauncherLoading()
+                    LauncherLoading(activeSeason)
                     return@CompositionLocalProvider
                 }
                 if (wallpaperOpen) {
@@ -148,14 +159,16 @@ class MainActivity : ComponentActivity() {
                         TvHome(
                             name = name,
                             accent = accent,
-                            wallpaper = wallpaper.takeUnless { lowMemoryMode },
+                            wallpaper = wallpaper.takeUnless { conserveMemory },
                             openWallpaper = { wallpaperOpen = true },
                             apps = apps,
                             favorites = favorites,
                             hiddenApps = hiddenApps,
                             recentApps = recentAppIds.mapNotNull(apps.associateBy(TvApp::id)::get),
                             showContinue = showContinue,
-                            lowMemoryMode = lowMemoryMode,
+                            lowMemoryMode = conserveMemory,
+                            manualLowMemoryMode = lowMemoryMode,
+                            memoryPressure = memoryPressure,
                             toggleLowMemoryMode = ::toggleLowMemoryMode,
                             clearRecentApps = ::clearRecentApps,
                             openAppDetails = ::openAppDetails,
@@ -176,6 +189,12 @@ class MainActivity : ComponentActivity() {
                             pinAll = ::setAllFavorites,
                             lightTheme = lightTheme,
                             tvColor = tvColor,
+                            season = season,
+                            activeSeason = activeSeason,
+                            changeSeason = {
+                                season = it
+                                preferences.edit().putString("seasonal_style", it.name).apply()
+                            },
                             cycleTvColor = {
                                 tvColor = TvColor.entries[(tvColor.ordinal + 1) % TvColor.entries.size]
                                 preferences.edit().putString("tv_color", tvColor.name).apply()
@@ -221,6 +240,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        localDate = LocalDate.now()
+        sampleMemoryPressure()
         weather.refresh()
         refreshWatchVideos()
     }
@@ -228,7 +249,40 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         weather.pause()
         watchJob?.cancel()
+        memorySample?.cancel()
         super.onStop()
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
+            level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) {
+            pressureGeneration++
+            updateMemoryPressure(true)
+        }
+    }
+
+    private fun sampleMemoryPressure() {
+        val generation = pressureGeneration
+        memorySample = lifecycleScope.launch {
+            val memory = withContext(Dispatchers.IO) {
+                val manager = getSystemService(ActivityManager::class.java) ?: return@withContext null
+                ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
+            } ?: return@launch
+            if (generation != pressureGeneration || memory.totalMem <= 0L) return@launch
+            val margin = 32L * 1024 * 1024
+            val threshold = maxOf(memory.threshold, 100L * 1024 * 1024)
+            val recoveryThreshold = threshold + (if (memoryPressure) margin else 0L)
+            val low = memory.lowMemory || memory.availMem <= recoveryThreshold
+            updateMemoryPressure(low)
+        }
+    }
+
+    private fun updateMemoryPressure(low: Boolean) {
+        if (memoryPressure == low) return
+        memoryPressure = low
+        if (low && !lowMemoryMode) dropLauncherArtwork()
     }
 
     private fun registerAppChanges() {
@@ -326,11 +380,14 @@ class MainActivity : ComponentActivity() {
         lowMemoryMode = !lowMemoryMode
         preferences.edit().putBoolean("low_memory_mode", lowMemoryMode).apply()
         if (lowMemoryMode) {
-            clearAppArtworkCache()
-            clearTvThumbnailCache()
+            dropLauncherArtwork()
         }
     }
 
+    private fun dropLauncherArtwork() {
+        clearAppArtworkCache()
+        clearTvThumbnailCache()
+    }
     private fun clearRecentApps() {
         recentAppIds = emptyList()
         preferences.edit().putString("recent_apps", "[]").remove("last_app").apply()

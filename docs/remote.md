@@ -21,6 +21,9 @@ recording ends after ten seconds. Voice audio goes to the paired TV.
 The YouTube, Prime Video, JioHotstar, Netflix, and Files shortcuts require
 the matching TV app, TezVizard TV, and Wi-Fi app-link support on the TV.
 Bluetooth remotes use the TV's Bluetooth keyboard mappings.
+Shortcut tiles use the original Android app icon if that app is installed
+on the phone. Otherwise, the shortcut shows a labeled generic icon.
+TV Home uses the banners or icons supplied by apps installed on the TV.
 
 On compatible Wi-Fi connections, **Home** opens TezVizard TV. The round
 **Stock Android TV Home** icon opens Google's original launcher. Both

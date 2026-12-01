@@ -28,6 +28,7 @@ import kotlinx.coroutines.withContext
 internal fun TvMemoryDialog(
     accent: Color,
     lowMemoryMode: Boolean,
+    memoryPressure: Boolean,
     toggleLowMemoryMode: () -> Unit,
     recents: List<TvApp>,
     clearRecents: () -> Unit,
@@ -80,8 +81,12 @@ internal fun TvMemoryDialog(
                 MemorySection("Launcher performance") {
                     Text("Low-memory mode uses small app icons and pauses wallpaper and video artwork.",
                         color = palette.secondary, fontFamily = font)
+                    if (memoryPressure) {
+                        Text("Automatic low-memory mode is active. TezVizard has paused artwork.",
+                            color = palette.ink, fontFamily = font)
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        HomeAction(if (lowMemoryMode) "Low-memory: On" else "Low-memory: Off", accent) {
+                        HomeAction(if (lowMemoryMode) "Keep low-memory: On" else "Keep low-memory: Off", accent) {
                             toggleLowMemoryMode()
                         }
                         HomeAction("Clear thumbnails", accent) {

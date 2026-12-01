@@ -97,6 +97,8 @@ internal fun TvHome(
     recentApps: List<TvApp>,
     showContinue: Boolean,
     lowMemoryMode: Boolean,
+    manualLowMemoryMode: Boolean,
+    memoryPressure: Boolean,
     toggleLowMemoryMode: () -> Unit,
     clearRecentApps: () -> Unit,
     openAppDetails: (TvApp) -> Unit,
@@ -111,6 +113,9 @@ internal fun TvHome(
     pinAll: (Boolean) -> Unit,
     lightTheme: Boolean,
     tvColor: TvColor,
+    season: TvSeason,
+    activeSeason: TvSeason,
+    changeSeason: (TvSeason) -> Unit,
     cycleTvColor: () -> Unit,
     onlineArt: Boolean,
     toggleTheme: () -> Unit,
@@ -138,6 +143,7 @@ internal fun TvHome(
     var showAll by rememberSaveable { mutableStateOf(favorites.isEmpty()) }
     var manageOpen by rememberSaveable { mutableStateOf(false) }
     var layoutOpen by rememberSaveable { mutableStateOf(false) }
+    var seasonsOpen by rememberSaveable { mutableStateOf(false) }
     val appControls = remember { FocusRequester() }
     val homeList = rememberLazyListState()
     val availableApps = remember(apps, hiddenApps) { apps.filterNot { it.id in hiddenApps } }
@@ -162,7 +168,7 @@ internal fun TvHome(
     }
 
     if (memoryOpen) {
-        TvMemoryDialog(accent, lowMemoryMode, toggleLowMemoryMode, recentApps, clearRecentApps, openAppDetails, openSystemApps) {
+        TvMemoryDialog(accent, manualLowMemoryMode, memoryPressure, toggleLowMemoryMode, recentApps, clearRecentApps, openAppDetails, openSystemApps) {
             memoryOpen = false
         }
     }
@@ -178,8 +184,9 @@ internal fun TvHome(
             homeList.scrollToItem(tabs.index)
         }
     }
-    BackHandler(enabled = layoutOpen || continueOpen || showAll) {
+    BackHandler(enabled = seasonsOpen || layoutOpen || continueOpen || showAll) {
         when {
+            seasonsOpen -> seasonsOpen = false
             layoutOpen -> layoutOpen = false
             continueOpen -> continueOpen = false
             else -> showAll = false
@@ -236,7 +243,7 @@ internal fun TvHome(
                         }
                     }
                 }
-                item { TvWelcome(name) }
+                item { TvWelcome(name, activeSeason) }
                 stickyHeader(key = "app-tabs") {
                     Box(Modifier.fillMaxWidth().background(palette.background).padding(vertical = 10.dp)) {
                         val shape = RoundedCornerShape(20.dp)
@@ -257,10 +264,10 @@ internal fun TvHome(
                                 showAll = false
                             }
                             HomeAction("Continue", accent, selected = continueOpen, icon = R.drawable.ic_tv_play) { continueOpen = true }
-                            HomeAction("Manage apps", accent, icon = R.drawable.ic_personalization) { manageOpen = true }
+                            HomeAction("Manage apps", accent, icon = R.drawable.ic_tv_manage_apps) { manageOpen = true }
                             HomeAction("Settings", accent, icon = R.drawable.ic_tv_settings, onClick = openSettings)
                             HomeAction("Wi-Fi", accent, icon = R.drawable.ic_tv_wifi, onClick = openWifi)
-                            HomeAction("Set as Home", accent, icon = dev.tezvizard.personalization.R.drawable.ic_stock_home,
+                            HomeAction("Set as Home", accent, icon = R.drawable.ic_tv_set_home,
                                 onClick = openHomeSetup)
                             HomeAction("Memory", accent, icon = R.drawable.ic_tv_memory) { memoryOpen = true }
                         }
@@ -275,7 +282,10 @@ internal fun TvHome(
                             HomeAction(if (largeTiles) "Tile size: Large" else "Tile size: Compact", accent, toggleTileSize)
                             HomeAction(if (showContinue) "Continue row: On" else "Continue row: Off", accent, toggleContinue)
                             HomeAction(if (lightTheme) "Theme: Light" else "Theme: Dark", accent, toggleTheme)
-                            HomeAction("Done", accent) { layoutOpen = false }
+                            HomeAction("Done", accent) {
+                                seasonsOpen = false
+                                layoutOpen = false
+                            }
                         }
                     }
                     item {
@@ -291,6 +301,21 @@ internal fun TvHome(
                             )
                             if (showWatchVideos && videosByApp.isEmpty()) {
                                 Text("No in-progress videos shared by TV apps", color = palette.secondary, fontFamily = font)
+                            }
+                        }
+                    }
+                    item {
+                        HomeAction("Seasonal style: ${season.label}", accent) { seasonsOpen = !seasonsOpen }
+                    }
+                    if (seasonsOpen) {
+                        item {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                TvSeason.entries.forEach { option ->
+                                    HomeAction(option.label, accent, selected = season == option) { changeSeason(option) }
+                                }
                             }
                         }
                     }

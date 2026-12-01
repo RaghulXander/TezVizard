@@ -2,9 +2,11 @@ package dev.tezvizard.remote
 
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
+import android.content.pm.PackageManager
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -23,14 +25,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -38,7 +44,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.drawable.toBitmap
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 internal enum class RemoteGlyph(val icon: Int) {
     Menu(R.drawable.ic_remote_menu),
@@ -289,33 +298,34 @@ private fun VolumeKeys(ready: Boolean, volume: TvVolume?, send: (Int) -> Unit) {
     }
 }
 
-internal data class AppShortcut(val id: String, val label: String, val brand: Color, val mark: String)
+internal data class AppShortcut(val id: String, val label: String, val packageName: String?, val glyph: RemoteGlyph)
 internal val tvShortcuts = listOf(
-    AppShortcut("youtube", "YouTube", Color(0xFFC41D2E), ""),
-    AppShortcut("prime", "Prime", Color(0xFF005E86), "prime"),
-    AppShortcut("hotstar", "Hotstar", Color(0xFF293D9A), "H"),
-    AppShortcut("netflix", "Netflix", Color(0xFF191B21), "N"),
-    AppShortcut("files", "Files", Color(0xFF315748), ""),
-    AppShortcut("zee5", "ZEE5", Color(0xFF513572), "Z5"),
-    AppShortcut("sony", "Sony LIV", Color(0xFF292E56), "LIV"),
-    AppShortcut("spotify", "Spotify", Color(0xFF176342), "S"),
-    AppShortcut("vlc", "VLC", Color(0xFF97420A), "V"),
-    AppShortcut("playstore", "Play Store", Color(0xFF24516C), "▶"),
+    AppShortcut("youtube", "YouTube", "com.google.android.youtube", RemoteGlyph.Play),
+    AppShortcut("prime", "Prime", "com.amazon.avod.thirdpartyclient", RemoteGlyph.Play),
+    AppShortcut("hotstar", "Hotstar", "in.startv.hotstar", RemoteGlyph.Play),
+    AppShortcut("netflix", "Netflix", "com.netflix.mediaclient", RemoteGlyph.Play),
+    AppShortcut("files", "Files", null, RemoteGlyph.Folder),
+    AppShortcut("zee5", "ZEE5", "com.graymatrix.did", RemoteGlyph.Play),
+    AppShortcut("sony", "Sony LIV", "com.sonyliv", RemoteGlyph.Play),
+    AppShortcut("spotify", "Spotify", "com.spotify.music", RemoteGlyph.Play),
+    AppShortcut("vlc", "VLC", "org.videolan.vlc", RemoteGlyph.Play),
+    AppShortcut("playstore", "Play Store", "com.android.vending", RemoteGlyph.AppGrid),
 )
+private val tvShortcutsById = tvShortcuts.associateBy(AppShortcut::id)
 
 @Composable
 private fun AppShortcuts(ready: Boolean, ids: List<String>, open: (String) -> Unit) {
     if (ids.isEmpty()) return
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        for (app in ids.mapNotNull(tvShortcuts.associateBy(AppShortcut::id)::get)) {
+        for (app in ids.mapNotNull(tvShortcutsById::get)) {
             Column(
                 Modifier.weight(1f).clip(ShortcutTileShape).clickable(enabled = ready, role = Role.Button) { open(app.id) }
                     .padding(vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                AppShortcutMark(app, ready, Modifier.size(38.dp))
-                PhoneText(app.label, color = MaterialTheme.colorScheme.onBackground, size = 11)
+                AppShortcutMark(app, ready, Modifier.size(44.dp))
+                PhoneText(app.label, color = MaterialTheme.colorScheme.onBackground, size = 12)
             }
         }
     }
@@ -323,13 +333,27 @@ private fun AppShortcuts(ready: Boolean, ids: List<String>, open: (String) -> Un
 
 @Composable
 internal fun AppShortcutMark(app: AppShortcut, enabled: Boolean, modifier: Modifier) {
-    Box(modifier.background(app.brand.copy(alpha = if (enabled) 1f else .5f), ShortcutTileShape),
+    val packageManager = LocalContext.current.packageManager
+    val icon by produceState<ImageBitmap?>(null, app.packageName, packageManager) {
+        value = app.packageName?.let { name ->
+            withContext(Dispatchers.IO) {
+                try {
+                    packageManager.getApplicationIcon(name).toBitmap(96, 96).asImageBitmap()
+                } catch (_: PackageManager.NameNotFoundException) {
+                    null
+                }
+            }
+        }
+    }
+    val colors = MaterialTheme.colorScheme
+    Box(modifier.clip(ShortcutTileShape).background(colors.surfaceVariant)
+        .border(1.dp, colors.outlineVariant, ShortcutTileShape).padding(4.dp),
         contentAlignment = Alignment.Center) {
-        when (app.id) {
-            "youtube" -> RemoteIcon(RemoteGlyph.Play, Color.White, Modifier.size(19.dp))
-            "files" -> RemoteIcon(RemoteGlyph.Folder, Color.White, Modifier.size(19.dp))
-            else -> PhoneText(app.mark, color = if (app.id == "netflix") Color(0xFFFF5261) else Color.White,
-                size = if (app.id == "prime") 9 else 13, bold = true)
+        val original = icon
+        if (original != null) {
+            Image(original, null, Modifier.fillMaxSize(), alpha = if (enabled) 1f else .55f)
+        } else {
+            RemoteIcon(app.glyph, colors.onSurfaceVariant.copy(alpha = if (enabled) 1f else .55f), Modifier.size(20.dp))
         }
     }
 }

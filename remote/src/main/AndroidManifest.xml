@@ -9,6 +9,19 @@
     <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
     <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
 
+    <!-- Resolve the original icon only when the corresponding shortcut app is installed. -->
+    <queries>
+        <package android:name="com.google.android.youtube" />
+        <package android:name="com.amazon.avod.thirdpartyclient" />
+        <package android:name="in.startv.hotstar" />
+        <package android:name="com.netflix.mediaclient" />
+        <package android:name="com.graymatrix.did" />
+        <package android:name="com.sonyliv" />
+        <package android:name="com.spotify.music" />
+        <package android:name="org.videolan.vlc" />
+        <package android:name="com.android.vending" />
+    </queries>
+
     <application android:label="TezVizard Remote" android:icon="@drawable/tezvizard_remote_icon"
         android:allowBackup="false" android:theme="@style/Theme.TezVizard">
         <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
