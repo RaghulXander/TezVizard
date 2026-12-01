@@ -19,6 +19,7 @@ An iOS companion is planned.
 | Continue watching | With TV listings access, show up to five Watch Next entries per participating app. Matching rectangular slots use an app icon when title art is unavailable. Online artwork is optional. Clear an app's current entries from TezVizard's view. |
 | Personalization | Set your display name, font, and tile size. Choose Light or Dark and the Ocean, Forest, or Ember accent. The greeting follows local time and includes a line that changes daily. |
 | Clock and weather | Use the TV's time format and optionally display the current temperature for a city using Open-Meteo. |
+| Live network activity | See current TV download and upload rates on Home using Android's local traffic counters. Hide the tile in Home layout. |
 | Quick settings | Open Android Settings and, on supported firmware, the Wi-Fi settings page directly. |
 | Home choice | Use Android's default Home chooser where supported. An optional Accessibility redirect can handle some firmware that keeps launching Google Home. A stock Home shortcut keeps the original launcher accessible. |
 | Memory and performance | See available RAM, enable low-memory mode to use smaller icons and pause wallpaper and video artwork, clear launcher thumbnails and recents, and jump to Android's Apps screen. Clearing launcher recents removes shortcut history. |

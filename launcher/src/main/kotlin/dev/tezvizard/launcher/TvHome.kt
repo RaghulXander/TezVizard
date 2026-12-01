@@ -96,6 +96,9 @@ internal fun TvHome(
     hiddenApps: Set<String>,
     recentApps: List<TvApp>,
     showContinue: Boolean,
+    showNetworkActivity: Boolean,
+    homeInForeground: Boolean,
+    toggleNetworkActivity: () -> Unit,
     lowMemoryMode: Boolean,
     manualLowMemoryMode: Boolean,
     memoryPressure: Boolean,
@@ -243,7 +246,22 @@ internal fun TvHome(
                         }
                     }
                 }
-                item { TvWelcome(name, activeSeason) }
+                item {
+                    if (!showNetworkActivity) {
+                        TvWelcome(name, activeSeason)
+                    } else if (maxWidth >= 600.dp) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.weight(1f)) { TvWelcome(name, activeSeason) }
+                            TvNetworkTile(homeInForeground, Modifier.width(198.dp))
+                        }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            TvWelcome(name, activeSeason)
+                            TvNetworkTile(homeInForeground, Modifier.width(198.dp))
+                        }
+                    }
+                }
                 stickyHeader(key = "app-tabs") {
                     Box(Modifier.fillMaxWidth().background(palette.background).padding(vertical = 10.dp)) {
                         val shape = RoundedCornerShape(20.dp)
@@ -305,7 +323,12 @@ internal fun TvHome(
                         }
                     }
                     item {
-                        HomeAction("Seasonal style: ${season.label}", accent) { seasonsOpen = !seasonsOpen }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            HomeAction("Seasonal style: ${season.label}", accent) { seasonsOpen = !seasonsOpen }
+                            HomeAction(if (showNetworkActivity) "Network activity: On" else "Network activity: Off",
+                                accent, toggleNetworkActivity)
+                        }
                     }
                     if (seasonsOpen) {
                         item {

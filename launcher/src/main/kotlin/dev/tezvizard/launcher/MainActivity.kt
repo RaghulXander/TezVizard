@@ -78,6 +78,8 @@ class MainActivity : ComponentActivity() {
     private val conserveMemory get() = lowMemoryMode || memoryPressure
     private var onlineArt by mutableStateOf(false)
     private var showContinue by mutableStateOf(true)
+    private var showNetworkActivity by mutableStateOf(true)
+    private var homeInForeground by mutableStateOf(false)
     private var largeTiles by mutableStateOf(false)
     private var wallpaperRevision by mutableIntStateOf(0)
     private val appChanges = object : BroadcastReceiver() {
@@ -104,6 +106,7 @@ class MainActivity : ComponentActivity() {
         lowMemoryMode = preferences.getBoolean("low_memory_mode", false)
         onlineArt = preferences.getBoolean("online_watch_art", false)
         showContinue = preferences.getBoolean("show_continue", true)
+        showNetworkActivity = preferences.getBoolean("show_network_activity", true)
         largeTiles = preferences.getBoolean("large_tiles", false)
         val store = PersonalizationStore(this)
         setContent {
@@ -166,6 +169,12 @@ class MainActivity : ComponentActivity() {
                             hiddenApps = hiddenApps,
                             recentApps = recentAppIds.mapNotNull(apps.associateBy(TvApp::id)::get),
                             showContinue = showContinue,
+                            showNetworkActivity = showNetworkActivity,
+                            homeInForeground = homeInForeground,
+                            toggleNetworkActivity = {
+                                showNetworkActivity = !showNetworkActivity
+                                preferences.edit().putBoolean("show_network_activity", showNetworkActivity).apply()
+                            },
                             lowMemoryMode = conserveMemory,
                             manualLowMemoryMode = lowMemoryMode,
                             memoryPressure = memoryPressure,
@@ -240,6 +249,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        homeInForeground = true
         localDate = LocalDate.now()
         sampleMemoryPressure()
         weather.refresh()
@@ -247,6 +257,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        homeInForeground = false
         weather.pause()
         watchJob?.cancel()
         memorySample?.cancel()

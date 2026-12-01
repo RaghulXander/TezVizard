@@ -80,3 +80,8 @@ when the launcher opens or returns to the foreground. It covers Black
 Friday, Christmas, and New Year. Select Pongal, Holi, or Diwali manually
 for your local observance. Presets use local colors and text and are
 paused during low-memory mode.
+
+**Network activity** beside the welcome panel shows the TV's current
+download and upload rates across its network interfaces. It reads Android's
+traffic counters without sending any data. Idle rates can read zero.
+Hide the tile in **Home layout → Network activity**.
