@@ -1,9 +1,11 @@
 package dev.tezvizard.launcher
 
+import android.content.ComponentName
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.Drawable
+import android.util.LruCache
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -33,9 +35,11 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -54,6 +58,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -74,7 +79,9 @@ import androidx.tv.material3.IconButton
 import androidx.tv.material3.IconButtonDefaults
 import androidx.tv.material3.Text
 import dev.tezvizard.personalization.LocalPersonalizationFont
+import dev.tezvizard.personalization.TezVizardBrandFont
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalTvMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
@@ -109,6 +116,8 @@ internal fun TvHome(
     toggleTheme: () -> Unit,
     toggleOnlineArt: () -> Unit,
     watchVideos: List<WatchNextVideo>,
+    watchReady: Boolean,
+    continueVisibilityChanged: (Boolean) -> Unit,
     clearContinue: (String) -> Unit,
     showWatchVideos: Boolean,
     toggleWatchVideos: () -> Unit,
@@ -131,14 +140,21 @@ internal fun TvHome(
     var layoutOpen by rememberSaveable { mutableStateOf(false) }
     val appControls = remember { FocusRequester() }
     val homeList = rememberLazyListState()
-    val availableApps = apps.filterNot { it.id in hiddenApps }
-    val dock = favorites.mapNotNull(availableApps.associateBy(TvApp::id)::get)
+    val availableApps = remember(apps, hiddenApps) { apps.filterNot { it.id in hiddenApps } }
+    val appsById = remember(availableApps) { availableApps.associateBy(TvApp::id) }
+    val dock = remember(favorites, appsById) { favorites.mapNotNull(appsById::get) }
     val showingLibrary = showAll
     val visibleApps = if (showingLibrary) availableApps else dock
-    val visibleRecentApps = recentApps.filterNot { it.id in hiddenApps }
+    val visibleRecentApps = remember(recentApps, appsById) { recentApps.filter { it.id in appsById } }
     val font = LocalPersonalizationFont.current
     val palette = LocalTvPalette.current
-    val videosByApp = watchVideos.filterNot { it.packageName in hiddenApps }.groupBy(WatchNextVideo::packageName)
+    val videosByApp = remember(watchVideos, appsById) {
+        watchVideos.filter { it.packageName in appsById }.groupBy(WatchNextVideo::packageName)
+    }
+    DisposableEffect(continueOpen, showContinue) {
+        continueVisibilityChanged(continueOpen && showContinue)
+        onDispose { continueVisibilityChanged(false) }
+    }
     if (weatherOpen) {
         WeatherDialog(weatherCity, accent, save = { setWeatherCity(it); weatherOpen = false }) {
             weatherOpen = false
@@ -170,22 +186,26 @@ internal fun TvHome(
         }
     }
 
-    Box(Modifier.fillMaxSize().background(palette.background)) {
+    val backdrop = remember(palette) {
+        Brush.verticalGradient(listOf(palette.panel, palette.background, palette.background))
+    }
+    Box(Modifier.fillMaxSize().background(backdrop)) {
         wallpaper?.let {
             Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             Box(Modifier.fillMaxSize().background(palette.wallpaperTint))
         }
         BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-            val sidePadding = 42.dp
-            val tileGap = 14.dp
-            val minimumTile = if (largeTiles) 164.dp else 124.dp
+            val sidePadding = (maxWidth * .05f).coerceIn(22.dp, 58.dp)
+            val tileGap = 16.dp
+            val minimumTile = if (largeTiles) 174.dp else 134.dp
             val columns = ((maxWidth - sidePadding * 2 + tileGap) / (minimumTile + tileGap))
-                .toInt().coerceAtLeast(1)
+                .toInt().coerceIn(1, if (largeTiles) 5 else 7)
+            val appRows = remember(visibleApps, columns) { visibleApps.chunked(columns) }
             LazyColumn(
                 state = homeList,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = sidePadding, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(28.dp),
+                contentPadding = PaddingValues(horizontal = sidePadding, vertical = 22.dp),
+                verticalArrangement = Arrangement.spacedBy(24.dp),
             ) {
                 item {
                     Row(
@@ -198,7 +218,7 @@ internal fun TvHome(
                             "TezVizard",
                             modifier = Modifier.weight(1f),
                             color = palette.ink,
-                            fontFamily = font,
+                            fontFamily = TezVizardBrandFont,
                             fontWeight = FontWeight.Bold,
                             fontSize = 21.sp,
                             maxLines = 1,
@@ -300,17 +320,21 @@ internal fun TvHome(
                 }
                 if (showContinue && showWatchVideos && continueOpen) {
                     for ((packageName, videos) in videosByApp) {
-                        val app = availableApps.firstOrNull { it.id == packageName } ?: continue
+                        val app = appsById.getValue(packageName)
                         item(key = "watch-${app.id}") {
                             WatchVideoRow(app.label, videos, accent, onlineArt, lowMemoryMode, resumeVideo) { clearContinue(app.id) }
                         }
                     }
                 }
                 if (continueOpen) {
-                    if (!showContinue || (visibleRecentApps.isEmpty() && (!showWatchVideos || videosByApp.isEmpty()))) {
+                    if (!showContinue || (visibleRecentApps.isEmpty() && videosByApp.isEmpty())) {
                         item {
-                            Text(if (showContinue) "Nothing to continue yet." else "Continue is off in Home layout.",
-                                color = palette.secondary, fontFamily = font)
+                            val message = when {
+                                !showContinue -> "Continue is off in Home layout."
+                                showWatchVideos && !watchReady -> "Checking for unfinished titles…"
+                                else -> "Nothing to continue yet."
+                            }
+                            Text(message, color = palette.secondary, fontFamily = font, fontSize = 17.sp)
                         }
                     }
                 } else {
@@ -324,7 +348,7 @@ internal fun TvHome(
                             )
                         }
                     }
-                    items(visibleApps.chunked(columns), key = { row -> "apps-${row.first().id}" }) { row ->
+                    items(appRows, key = { row -> "apps-${row.first().id}" }) { row ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(tileGap)) {
                             row.forEach { app ->
                                 key(app.id) {
@@ -510,15 +534,33 @@ internal fun HomeAction(
 }
 
 private data class AppArtwork(val bitmap: ImageBitmap, val banner: Boolean)
+private data class AppArtworkKey(val component: ComponentName, val lowMemory: Boolean, val revision: Int)
+private val appArtwork = object : LruCache<AppArtworkKey, AppArtwork>(3 * 1024 * 1024) {
+    override fun sizeOf(key: AppArtworkKey, value: AppArtwork): Int = value.bitmap.width * value.bitmap.height * 4
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+private val artworkDispatcher = Dispatchers.IO.limitedParallelism(2)
+
+private var artworkRevision by mutableIntStateOf(0)
+
+internal fun clearAppArtworkCache() {
+    artworkRevision++
+    appArtwork.evictAll()
+}
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun AppTile(app: TvApp, label: String, accent: Color, lowMemoryMode: Boolean, onClick: () -> Unit) {
     val palette = LocalTvPalette.current
     val packageManager = LocalContext.current.packageManager
-    var artwork by remember(app.component, packageManager, lowMemoryMode) { mutableStateOf<AppArtwork?>(null) }
-    LaunchedEffect(app.component, packageManager, lowMemoryMode) {
-        artwork = withContext(Dispatchers.IO) {
+    val revision = artworkRevision
+    val artworkKey = remember(app.component, lowMemoryMode, revision) { AppArtworkKey(app.component, lowMemoryMode, revision) }
+    var artwork by remember(artworkKey) { mutableStateOf(appArtwork.get(artworkKey)) }
+    LaunchedEffect(artworkKey, packageManager) {
+        if (artwork != null) return@LaunchedEffect
+        val loaded = withContext(artworkDispatcher) {
+            appArtwork.get(artworkKey)?.let { return@withContext it }
             try {
                 val banner = if (lowMemoryMode) null else packageManager.getActivityBanner(app.component)
                 if (banner == null) {
@@ -531,6 +573,8 @@ private fun AppTile(app: TvApp, label: String, accent: Color, lowMemoryMode: Boo
                 null
             }
         }
+        artwork = loaded
+        if (loaded != null && artworkRevision == revision) appArtwork.put(artworkKey, loaded)
     }
     Button(
         onClick = onClick,
@@ -547,10 +591,10 @@ private fun AppTile(app: TvApp, label: String, accent: Color, lowMemoryMode: Boo
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(5.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Box(
-                modifier = Modifier.fillMaxWidth().height(64.dp),
+                modifier = Modifier.fillMaxWidth().height(if (lowMemoryMode) 56.dp else 72.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 val art = artwork
@@ -572,6 +616,8 @@ private fun AppTile(app: TvApp, label: String, accent: Color, lowMemoryMode: Boo
             Text(
                 label,
                 fontFamily = LocalPersonalizationFont.current,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

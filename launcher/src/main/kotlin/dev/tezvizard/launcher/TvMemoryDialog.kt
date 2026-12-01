@@ -20,6 +20,8 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Text
 import dev.tezvizard.personalization.LocalPersonalizationFont
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -36,9 +38,14 @@ internal fun TvMemoryDialog(
     val manager = LocalContext.current.getSystemService(ActivityManager::class.java)
     val palette = LocalTvPalette.current
     val font = LocalPersonalizationFont.current
-    fun readMemory() = ActivityManager.MemoryInfo().also { manager?.getMemoryInfo(it) }
-    var memory by remember { mutableStateOf(readMemory()) }
+    var sampleRequest by remember { mutableIntStateOf(0) }
+    var memory by remember { mutableStateOf<ActivityManager.MemoryInfo?>(null) }
     var result by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(sampleRequest, lowMemoryMode) {
+        memory = withContext(Dispatchers.IO) {
+            ActivityManager.MemoryInfo().also { manager?.getMemoryInfo(it) }
+        }
+    }
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
             Modifier.padding(20.dp).widthIn(max = 680.dp).fillMaxWidth()
@@ -49,23 +56,26 @@ internal fun TvMemoryDialog(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Memory & performance", Modifier.weight(1f), color = palette.ink, fontFamily = font,
                     fontWeight = FontWeight.Bold, fontSize = 24.sp)
-                HomeAction("Refresh", accent) { memory = readMemory() }
+                HomeAction("Refresh", accent) { sampleRequest++ }
                 HomeAction("Done", accent, close)
             }
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 MemorySection("Available RAM") {
-                    if (memory.totalMem > 0) {
-                        Text("${memory.availMem / 1_048_576} MB of ${memory.totalMem / 1_048_576} MB",
+                    val reading = memory
+                    if (reading != null && reading.totalMem > 0) {
+                        Text("${reading.availMem / 1_048_576} MB of ${reading.totalMem / 1_048_576} MB",
                             color = palette.ink, fontFamily = font, fontSize = 20.sp)
-                        val available = (memory.availMem.toDouble() / memory.totalMem).toFloat().coerceIn(0f, 1f)
+                        val available = (reading.availMem.toDouble() / reading.totalMem).toFloat().coerceIn(0f, 1f)
                         Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(6.dp)).background(palette.track)) {
                             Box(Modifier.fillMaxWidth(available).height(6.dp).background(palette.progress))
                         }
                     } else {
-                        Text("Memory reading unavailable", color = palette.secondary, fontFamily = font)
+                        Text(if (reading == null) "Reading available RAM…" else "Memory reading unavailable",
+                            color = palette.secondary, fontFamily = font)
                     }
-                    if (memory.lowMemory) Text("Android reports low available memory.", color = palette.secondary, fontFamily = font)
+                    if (reading?.lowMemory == true) Text("Android reports low available memory.",
+                        color = palette.secondary, fontFamily = font)
                 }
                 MemorySection("Launcher performance") {
                     Text("Low-memory mode uses small app icons and pauses wallpaper and video artwork.",
@@ -73,14 +83,14 @@ internal fun TvMemoryDialog(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         HomeAction(if (lowMemoryMode) "Low-memory: On" else "Low-memory: Off", accent) {
                             toggleLowMemoryMode()
-                            memory = readMemory()
                         }
                         HomeAction("Clear thumbnails", accent) {
                             clearTvThumbnailCache()
                             result = "Thumbnail cache cleared."
-                            memory = readMemory()
+                            sampleRequest++
                         }
                     }
+                    result?.let { Text(it, color = palette.ink, fontFamily = font) }
                 }
                 MemorySection("Launcher recents") {
                     Text("Clear the Recent apps list on TezVizard Home.", color = palette.secondary, fontFamily = font)
@@ -96,7 +106,6 @@ internal fun TvMemoryDialog(
                         HomeAction(app.label, accent) { appDetails(app) }
                     }
                 }
-                result?.let { Text(it, color = palette.ink, fontFamily = font) }
             }
         }
     }

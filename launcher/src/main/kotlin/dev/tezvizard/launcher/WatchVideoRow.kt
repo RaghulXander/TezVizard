@@ -32,13 +32,24 @@ import dev.tezvizard.personalization.LocalPersonalizationFont
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.net.URL
+import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ssl.HttpsURLConnection
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.withContext
 
-private val posters = LruCache<String, ImageBitmap>(12)
+@OptIn(ExperimentalCoroutinesApi::class)
+private val posterDispatcher = Dispatchers.IO.limitedParallelism(2)
 
-internal fun clearTvThumbnailCache() = posters.evictAll()
+private val posterGeneration = AtomicInteger()
+private val posters = object : LruCache<Pair<Int, String>, ImageBitmap>(2 * 1024 * 1024) {
+    override fun sizeOf(key: Pair<Int, String>, value: ImageBitmap): Int = value.width * value.height * 4
+}
+
+internal fun clearTvThumbnailCache() {
+    posterGeneration.incrementAndGet()
+    posters.evictAll()
+}
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -68,14 +79,19 @@ internal fun WatchVideoRow(
                         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                             if (!lowMemoryMode) VideoArtwork(video, onlineArt, app)
                             Box(Modifier.height(42.dp)) {
-                                Text(video.title, fontFamily = font, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(video.title, fontFamily = font, fontSize = 15.sp, lineHeight = 19.sp,
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                             val progress = if (video.duration > 0) {
                                 (video.position.toDouble() / video.duration).toFloat().coerceIn(0f, 1f)
                             } else 0f
-                            Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(4.dp))
-                                .background(palette.track)) {
-                                Box(Modifier.fillMaxWidth(progress).height(4.dp).background(palette.progress))
+                            if (video.duration > 0) {
+                                Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(4.dp))
+                                    .background(palette.track)) {
+                                    Box(Modifier.fillMaxWidth(progress).height(4.dp).background(palette.progress))
+                                }
+                            } else {
+                                Spacer(Modifier.height(4.dp))
                             }
                         }
                     }
@@ -91,7 +107,7 @@ private fun VideoArtwork(video: WatchNextVideo, online: Boolean, app: String) {
     val context = LocalContext.current
     var art by remember(video.poster, video.packageName, online) { mutableStateOf<Pair<ImageBitmap, Boolean>?>(null) }
     LaunchedEffect(video.poster, video.packageName, online) {
-        art = withContext(Dispatchers.IO) {
+        art = withContext(posterDispatcher) {
             video.poster?.let { readPoster(context, it, online) }?.let { it to true }
                 ?: runCatching { context.packageManager.getApplicationIcon(video.packageName).render(64, 64) to false }.getOrNull()
         }
@@ -113,7 +129,9 @@ private fun VideoArtwork(video: WatchNextVideo, online: Boolean, app: String) {
 private fun readPoster(context: Context, source: String, online: Boolean): ImageBitmap? {
     val uri = Uri.parse(source)
     if (uri.scheme != "content" && !(online && uri.scheme == "https")) return null
-    posters.get(source)?.let { return it }
+    val generation = posterGeneration.get()
+    val cacheKey = generation to source
+    posters.get(cacheKey)?.let { return it }
     return runCatching {
         val data = if (uri.scheme == "content") {
             context.contentResolver.openInputStream(uri)?.use { it.readThumbnail() }
@@ -133,7 +151,7 @@ private fun readPoster(context: Context, source: String, online: Boolean): Image
         var sample = 1
         while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 384) sample *= 2
         BitmapFactory.decodeByteArray(data, 0, data.size, BitmapFactory.Options().apply { inSampleSize = sample })
-            ?.asImageBitmap()?.also { posters.put(source, it) }
+            ?.asImageBitmap()?.also { if (posterGeneration.get() == generation) posters.put(cacheKey, it) }
     }.getOrNull()
 }
 

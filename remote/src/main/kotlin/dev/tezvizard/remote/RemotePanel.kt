@@ -2,9 +2,13 @@ package dev.tezvizard.remote
 
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -25,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -94,10 +99,10 @@ internal fun RemotePanel(
     }
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         val wide = maxWidth >= 560.dp && maxHeight < 540.dp
-        val pad = minOf(maxWidth - 50.dp, if (wide) 245.dp else 268.dp)
-        val groupSpace = ((maxHeight - 560.dp) / 8).coerceIn(14.dp, 29.dp)
-        val body = Modifier.widthIn(max = if (wide) 740.dp else 435.dp).fillMaxWidth()
-            .verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 17.dp)
+        val pad = minOf((maxWidth - 48.dp).coerceAtLeast(0.dp), if (wide) 236.dp else 248.dp)
+        val groupSpace = ((maxHeight - 530.dp) / 8).coerceIn(16.dp, 30.dp)
+        val body = Modifier.widthIn(max = if (wide) 760.dp else 460.dp).fillMaxWidth()
+            .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 20.dp)
         if (wide) {
             Row(body, horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally,
@@ -183,13 +188,16 @@ private fun DirectionPad(diameter: Dp, ready: Boolean, send: (Int) -> Unit) {
     val inset = diameter * .032f
     val edge = diameter * .039f
     val target = diameter * .30f
+    val press = remember { MutableInteractionSource() }
+    val pressed by press.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) .93f else 1f, tween(110), label = "Select feedback")
     Box(
         Modifier.size(diameter).clip(CircleShape).background(colors.surface)
             .border(1.dp, colors.outlineVariant, CircleShape).padding(inset),
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.fillMaxSize().clip(CircleShape)
-            .background(Brush.verticalGradient(listOf(colors.surfaceVariant, colors.surface)))
+            .background(Brush.radialGradient(listOf(colors.surfaceVariant, colors.surface)))
             .border(1.dp, colors.outlineVariant, CircleShape))
         Key(RemoteGlyph.Up, "Up", KeyEvent.KEYCODE_DPAD_UP, ready, send,
             Modifier.align(Alignment.TopCenter).padding(top = edge).size(target), bare = true)
@@ -203,13 +211,21 @@ private fun DirectionPad(diameter: Dp, ready: Boolean, send: (Int) -> Unit) {
         Box(
             Modifier.size(diameter * .32f)
                 .border(2.dp, colors.outlineVariant, CircleShape).padding(4.dp)
-                .clip(CircleShape).background(accent)
-                .clickable(enabled = ready, role = Role.Button) { send(KeyEvent.KEYCODE_DPAD_CENTER) }
+                .clip(CircleShape)
+                .clickable(enabled = ready, role = Role.Button, interactionSource = press, indication = null) {
+                    send(KeyEvent.KEYCODE_DPAD_CENTER)
+                }
                 .semantics { contentDescription = "Select" },
             contentAlignment = Alignment.Center,
         ) {
-            PhoneText("OK", color = if (ready) colors.onTertiaryContainer else colors.onSurfaceVariant.copy(alpha = .55f),
-                size = 20, bold = true)
+            Box(Modifier.fillMaxSize().graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+                .background(accent, CircleShape), contentAlignment = Alignment.Center) {
+                PhoneText("OK", color = if (ready) colors.onTertiaryContainer else colors.onSurfaceVariant.copy(alpha = .55f),
+                    size = 22, bold = true)
+            }
         }
     }
 }

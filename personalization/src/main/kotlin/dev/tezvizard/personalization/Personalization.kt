@@ -69,6 +69,7 @@ private enum class PersonalizationFont(val label: String, val family: FontFamily
 }
 
 val LocalPersonalizationFont = staticCompositionLocalOf<FontFamily> { FontFamily.Default }
+val TezVizardBrandFont = PersonalizationFont.BARLOW.family
 
 class PersonalizationStore(context: Context) {
     private val prefs = context.getSharedPreferences("personalization", Context.MODE_PRIVATE)

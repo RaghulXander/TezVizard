@@ -163,14 +163,17 @@ internal fun PhoneHome(
             }
         },
     ) {
-        val background = if (lightMode) {
-            Brush.verticalGradient(listOf(Color(0xFFE5F2FF), Color(0xFFF8FAFF), Color(0xFFE6F4F0)))
-        } else {
-            Brush.verticalGradient(listOf(Color(0xFF111F31), MaterialTheme.colorScheme.background))
+        val colors = MaterialTheme.colorScheme
+        val background = remember(lightMode, colors.background) {
+            if (lightMode) {
+                Brush.verticalGradient(listOf(Color(0xFFF5F1E8), colors.background, Color(0xFFE7F2EF)))
+            } else {
+                Brush.verticalGradient(listOf(Color(0xFF172B30), colors.background, colors.background))
+            }
         }
         Column(Modifier.fillMaxSize().background(background).windowInsetsPadding(WindowInsets.safeDrawing)) {
             Row(
-                Modifier.fillMaxWidth().padding(start = 6.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
+                Modifier.fillMaxWidth().padding(start = 8.dp, end = 14.dp, top = 8.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -183,7 +186,7 @@ internal fun PhoneHome(
                     Text(
                         if (wallpapers) "Wallpapers" else if (remote.ready) remote.savedName ?: "TV remote"
                         else "TV remote",
-                        fontSize = 19.sp, fontFamily = LocalPersonalizationFont.current,
+                        fontSize = 21.sp, fontFamily = LocalPersonalizationFont.current,
                         fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         color = MaterialTheme.colorScheme.onBackground,
                     )

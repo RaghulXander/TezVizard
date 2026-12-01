@@ -12,6 +12,7 @@ import android.net.Uri
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
@@ -57,7 +58,9 @@ class MainActivity : ComponentActivity() {
     private var clearedVideos by mutableStateOf(emptySet<String>())
     private var watchVideos by mutableStateOf(emptyList<WatchNextVideo>())
     private var showWatchVideos by mutableStateOf(false)
+    private var watchReady by mutableStateOf(false)
     private var watchJob: Job? = null
+    private var continueVisible = false
     private val watchPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) setWatchVideos(true)
     }
@@ -94,13 +97,15 @@ class MainActivity : ComponentActivity() {
         largeTiles = preferences.getBoolean("large_tiles", false)
         val store = PersonalizationStore(this)
         setContent {
+            ReportDrawnWhen { appsLoaded }
             var wallpaperOpen by rememberSaveable { mutableStateOf(false) }
             var wallpaperAddress by rememberSaveable {
                 mutableStateOf(preferences.getString("wallpaper_service", "").orEmpty())
             }
             var wallpaper by remember { mutableStateOf<ImageBitmap?>(null) }
-            LaunchedEffect(wallpaperRevision, lowMemoryMode, wallpaperOpen) {
-                wallpaper = if (!lowMemoryMode || wallpaperOpen) {
+            val showWallpaper = wallpaperOpen || (appsLoaded && !lowMemoryMode)
+            LaunchedEffect(wallpaperRevision, showWallpaper) {
+                wallpaper = if (showWallpaper) {
                     withContext(Dispatchers.IO) { wallpaperStore.read() }
                 } else null
             }
@@ -185,6 +190,8 @@ class MainActivity : ComponentActivity() {
                                 preferences.edit().putBoolean("online_watch_art", onlineArt).apply()
                             },
                             watchVideos = watchVideos.filterNot { it.historyKey in clearedVideos },
+                            watchReady = watchReady,
+                            continueVisibilityChanged = ::continueVisibilityChanged,
                             clearContinue = ::clearContinue,
                             showWatchVideos = showWatchVideos,
                             toggleWatchVideos = ::toggleWatchVideos,
@@ -240,6 +247,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun refreshApps() {
+        clearAppArtworkCache()
         refreshJob?.cancel()
         refreshJob = lifecycleScope.launch {
             apps = withContext(Dispatchers.IO) { discoverApps() }
@@ -271,18 +279,27 @@ class MainActivity : ComponentActivity() {
         },
     )
 
-    private fun openApp(app: TvApp, intent: Intent) {
+    private fun openApp(app: TvApp, intent: Intent, onUnavailable: (() -> Unit)? = null) {
         try {
             startActivity(intent)
+            if (recentAppIds.firstOrNull() == app.id) return
             recentAppIds = (listOf(app.id) + recentAppIds.filterNot { it == app.id }).take(6)
             preferences.edit()
                 .putString("recent_apps", JSONArray(recentAppIds).toString())
                 .remove("last_app")
                 .apply()
         } catch (_: ActivityNotFoundException) {
+            if (onUnavailable != null) {
+                onUnavailable()
+                return
+            }
             Toast.makeText(this, "This app is no longer available.", Toast.LENGTH_SHORT).show()
             refreshApps()
         } catch (_: SecurityException) {
+            if (onUnavailable != null) {
+                onUnavailable()
+                return
+            }
             Toast.makeText(this, "Android blocked access to this app.", Toast.LENGTH_SHORT).show()
         }
     }
@@ -308,7 +325,10 @@ class MainActivity : ComponentActivity() {
     private fun toggleLowMemoryMode() {
         lowMemoryMode = !lowMemoryMode
         preferences.edit().putBoolean("low_memory_mode", lowMemoryMode).apply()
-        if (lowMemoryMode) clearTvThumbnailCache()
+        if (lowMemoryMode) {
+            clearAppArtworkCache()
+            clearTvThumbnailCache()
+        }
     }
 
     private fun clearRecentApps() {
@@ -350,6 +370,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun setWatchVideos(enabled: Boolean) {
+        if (enabled) watchReady = false
         preferences.edit().putBoolean("show_watch_videos", enabled).apply()
         showWatchVideos = enabled
         refreshWatchVideos()
@@ -359,19 +380,30 @@ class MainActivity : ComponentActivity() {
         watchJob?.cancel()
         if (!showWatchVideos || ContextCompat.checkSelfPermission(this, READ_TV_LISTINGS) != PackageManager.PERMISSION_GRANTED) {
             watchVideos = emptyList()
+            watchReady = true
             return
         }
+        if (!continueVisible) return
         watchJob = lifecycleScope.launch {
             watchVideos = withContext(Dispatchers.IO) { readWatchNext(contentResolver) }
+            watchReady = true
         }
     }
 
+    private fun continueVisibilityChanged(visible: Boolean) {
+        if (continueVisible == visible) return
+        continueVisible = visible
+        refreshWatchVideos()
+    }
+
     private fun resumeVideo(video: WatchNextVideo) {
-        val intent = video.resumeIntent()
-        if (intent != null) {
-            val app = apps.firstOrNull { it.id == video.packageName } ?: return
-            openApp(app, intent)
+        val app = apps.firstOrNull { it.id == video.packageName } ?: return
+        val fallback = {
+            Toast.makeText(this, "Opening ${app.label} to continue there.", Toast.LENGTH_SHORT).show()
+            resumeApp(app)
         }
+        val intent = video.resumeIntent()
+        if (intent == null) fallback() else openApp(app, intent, onUnavailable = fallback)
     }
 
     private fun openSettings() {

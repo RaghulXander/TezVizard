@@ -53,20 +53,23 @@ internal fun TvWelcome(name: String) {
     }
     val font = LocalPersonalizationFont.current
     val palette = LocalTvPalette.current
+    val gradient = remember(palette) {
+        Brush.horizontalGradient(listOf(palette.selected, palette.action, palette.panel))
+    }
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
-            .background(Brush.horizontalGradient(listOf(palette.action, palette.panel)))
-            .padding(horizontal = 24.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+            .background(gradient)
+            .padding(horizontal = 28.dp, vertical = 21.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         Text(
             if (name.isBlank()) greeting else "$greeting, $name",
             color = palette.ink, fontFamily = font, fontWeight = FontWeight.Bold,
-            fontSize = 31.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            fontSize = 34.sp, lineHeight = 40.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
         Text(
             welcomeLines[(localTime.dayOfYear - 1) % welcomeLines.size],
-            color = palette.secondary, fontFamily = font, fontSize = 15.sp, maxLines = 2,
+            color = palette.secondary, fontFamily = font, fontSize = 16.sp, lineHeight = 21.sp, maxLines = 2,
         )
     }
 }
